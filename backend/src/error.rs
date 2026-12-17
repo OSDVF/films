@@ -4,6 +4,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use prost::Message;
+use sea_orm::DbErr;
 
 use crate::proto::ErrorResponse;
 
@@ -16,7 +17,7 @@ pub const PROTO_CONTENT_TYPE: &str = "application/x-protobuf";
 pub enum AppError {
     BadRequest(String),
     NotFound(String),
-    Database(sqlx::Error),
+    Database(DbErr),
 }
 
 impl std::fmt::Display for AppError {
@@ -31,8 +32,8 @@ impl std::fmt::Display for AppError {
 
 impl std::error::Error for AppError {}
 
-impl From<sqlx::Error> for AppError {
-    fn from(err: sqlx::Error) -> Self {
+impl From<DbErr> for AppError {
+    fn from(err: DbErr) -> Self {
         AppError::Database(err)
     }
 }

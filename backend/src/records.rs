@@ -5,16 +5,20 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, Utc};
-use sqlx::PgPool;
+use sea_orm::{
+    ActiveModelTrait, DatabaseConnection, EntityTrait, FromQueryResult, QueryOrder, QuerySelect,
+    Set,
+};
 
+use crate::entity::records::{ActiveModel, Column, Entity as Records, Model};
 use crate::error::{AppError, decode_body, protobuf_response};
 use crate::proto::{
     DeleteRecordResponse, ListRecordsResponse, Record, RecordMinified, RecordPatch,
 };
 
-/// `/record` routes. The router is generic over `PgPool` state; `main` binds
-/// the actual pool with `Router::with_state`.
-pub fn router() -> axum::Router<PgPool> {
+/// `/record` routes. The router is generic over the database connection;
+/// `main` binds the actual `DatabaseConnection` with `Router::with_state`.
+pub fn router() -> axum::Router<DatabaseConnection> {
     axum::Router::new()
         .route("/record", axum::routing::get(list).post(create))
         .route(
@@ -26,18 +30,8 @@ pub fn router() -> axum::Router<PgPool> {
         )
 }
 
-/// Row shape of the `records` table.
-#[derive(Debug, sqlx::FromRow)]
-struct RecordRow {
-    id: i64,
-    name: String,
-    date: DateTime<Utc>,
-    rating: i32,
-    description: String,
-}
-
 /// Row shape for the list endpoint, which leaves `description` in the database.
-#[derive(Debug, sqlx::FromRow)]
+#[derive(Debug, FromQueryResult)]
 struct RecordMinifiedRow {
     id: i64,
     name: String,
@@ -45,14 +39,14 @@ struct RecordMinifiedRow {
     rating: i32,
 }
 
-impl From<RecordRow> for Record {
-    fn from(row: RecordRow) -> Self {
+impl From<Model> for Record {
+    fn from(model: Model) -> Self {
         Record {
-            id: row.id,
-            name: row.name,
-            date: Some(chrono_to_timestamp(row.date)),
-            rating: row.rating,
-            description: row.description,
+            id: model.id,
+            name: model.name,
+            date: Some(chrono_to_timestamp(model.date)),
+            rating: model.rating,
+            description: model.description,
         }
     }
 }
@@ -68,14 +62,17 @@ impl From<RecordMinifiedRow> for RecordMinified {
     }
 }
 
-const LIST_SQL: &str = "SELECT id, name, date, rating FROM records ORDER BY date DESC";
-const BY_ID_SQL: &str = "SELECT id, name, date, rating, description FROM records WHERE id = $1";
-
 // --- handlers ---------------------------------------------------------------
 
 /// GET /record
-async fn list(State(pool): State<PgPool>) -> Result<Response, AppError> {
-    let rows: Vec<RecordMinifiedRow> = sqlx::query_as(LIST_SQL).fetch_all(&pool).await?;
+async fn list(State(db): State<DatabaseConnection>) -> Result<Response, AppError> {
+    let rows: Vec<RecordMinifiedRow> = Records::find()
+        .select_only()
+        .columns([Column::Id, Column::Name, Column::Date, Column::Rating])
+        .order_by_desc(Column::Date)
+        .into_model()
+        .all(&db)
+        .await?;
 
     Ok(protobuf_response(
         StatusCode::OK,
@@ -86,59 +83,55 @@ async fn list(State(pool): State<PgPool>) -> Result<Response, AppError> {
 }
 
 /// GET /record/{id}
-async fn get_one(Path(id): Path<i64>, State(pool): State<PgPool>) -> Result<Response, AppError> {
-    let row = fetch_record(&pool, id).await?;
-    Ok(protobuf_response(StatusCode::OK, &Record::from(row)))
+async fn get_one(
+    Path(id): Path<i64>,
+    State(db): State<DatabaseConnection>,
+) -> Result<Response, AppError> {
+    let model = fetch_record(&db, id).await?;
+    Ok(protobuf_response(StatusCode::OK, &Record::from(model)))
 }
 
 /// POST /record
-async fn create(State(pool): State<PgPool>, body: Bytes) -> Result<Response, AppError> {
+async fn create(State(db): State<DatabaseConnection>, body: Bytes) -> Result<Response, AppError> {
     let payload: Record = decode_body(&body)?;
     let (name, date, rating, description) = validate_full_record(payload)?;
 
-    let row: RecordRow = sqlx::query_as(
-        "INSERT INTO records (name, date, rating, description) VALUES ($1, $2, $3, $4) \
-         RETURNING id, name, date, rating, description",
-    )
-    .bind(name)
-    .bind(date)
-    .bind(rating)
-    .bind(description)
-    .fetch_one(&pool)
+    let model = ActiveModel {
+        name: Set(name),
+        date: Set(date),
+        rating: Set(rating),
+        description: Set(description),
+        ..Default::default()
+    }
+    .insert(&db)
     .await?;
 
-    Ok(protobuf_response(StatusCode::CREATED, &Record::from(row)))
+    Ok(protobuf_response(StatusCode::CREATED, &Record::from(model)))
 }
 
 /// PUT /record/{id} -- full replacement.
 async fn update(
     Path(id): Path<i64>,
-    State(pool): State<PgPool>,
+    State(db): State<DatabaseConnection>,
     body: Bytes,
 ) -> Result<Response, AppError> {
     let payload: Record = decode_body(&body)?;
     let (name, date, rating, description) = validate_full_record(payload)?;
 
-    let row: RecordRow = sqlx::query_as(
-        "UPDATE records SET name = $2, date = $3, rating = $4, description = $5 WHERE id = $1 \
-         RETURNING id, name, date, rating, description",
-    )
-    .bind(id)
-    .bind(name)
-    .bind(date)
-    .bind(rating)
-    .bind(description)
-    .fetch_optional(&pool)
-    .await?
-    .ok_or_else(|| not_found(id))?;
+    let mut active: ActiveModel = fetch_record(&db, id).await?.into();
+    active.name = Set(name);
+    active.date = Set(date);
+    active.rating = Set(rating);
+    active.description = Set(description);
 
-    Ok(protobuf_response(StatusCode::OK, &Record::from(row)))
+    let model = active.update(&db).await?;
+    Ok(protobuf_response(StatusCode::OK, &Record::from(model)))
 }
 
 /// PATCH /record/{id} -- partial update of the provided fields only.
 async fn partial_update(
     Path(id): Path<i64>,
-    State(pool): State<PgPool>,
+    State(db): State<DatabaseConnection>,
     body: Bytes,
 ) -> Result<Response, AppError> {
     let patch: RecordPatch = decode_body(&body)?;
@@ -154,35 +147,30 @@ async fn partial_update(
         ));
     }
 
-    let row: RecordRow = sqlx::query_as(
-        "UPDATE records \
-         SET name = COALESCE($2, name), \
-             date = COALESCE($3, date), \
-             rating = COALESCE($4, rating), \
-             description = COALESCE($5, description) \
-         WHERE id = $1 \
-         RETURNING id, name, date, rating, description",
-    )
-    .bind(id)
-    .bind(name)
-    .bind(date)
-    .bind(rating)
-    .bind(description)
-    .fetch_optional(&pool)
-    .await?
-    .ok_or_else(|| not_found(id))?;
+    let mut active: ActiveModel = fetch_record(&db, id).await?.into();
+    if let Some(name) = name {
+        active.name = Set(name);
+    }
+    if let Some(date) = date {
+        active.date = Set(date);
+    }
+    if let Some(rating) = rating {
+        active.rating = Set(rating);
+    }
+    if let Some(description) = description {
+        active.description = Set(description);
+    }
 
-    Ok(protobuf_response(StatusCode::OK, &Record::from(row)))
+    let model = active.update(&db).await?;
+    Ok(protobuf_response(StatusCode::OK, &Record::from(model)))
 }
 
 /// DELETE /record/{id}
-async fn remove(Path(id): Path<i64>, State(pool): State<PgPool>) -> Result<Response, AppError> {
-    let deleted = sqlx::query("DELETE FROM records WHERE id = $1")
-        .bind(id)
-        .execute(&pool)
-        .await?
-        .rows_affected()
-        > 0;
+async fn remove(
+    Path(id): Path<i64>,
+    State(db): State<DatabaseConnection>,
+) -> Result<Response, AppError> {
+    let deleted = Records::delete_by_id(id).exec(&db).await?.rows_affected > 0;
 
     if !deleted {
         return Err(not_found(id));
@@ -196,10 +184,9 @@ async fn remove(Path(id): Path<i64>, State(pool): State<PgPool>) -> Result<Respo
 
 // --- helpers ----------------------------------------------------------------
 
-async fn fetch_record(pool: &PgPool, id: i64) -> Result<RecordRow, AppError> {
-    sqlx::query_as(BY_ID_SQL)
-        .bind(id)
-        .fetch_optional(pool)
+async fn fetch_record(db: &DatabaseConnection, id: i64) -> Result<Model, AppError> {
+    Records::find_by_id(id)
+        .one(db)
         .await?
         .ok_or_else(|| not_found(id))
 }

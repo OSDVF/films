@@ -1,3 +1,4 @@
+mod entity;
 mod error;
 mod proto;
 mod records;
@@ -5,6 +6,7 @@ mod records;
 use std::time::Duration;
 
 use axum::Router;
+use sea_orm::SqlxPostgresConnector;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::cors::CorsLayer;
@@ -33,10 +35,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     tracing::info!("database migrations applied");
 
+    let db = SqlxPostgresConnector::from_sqlx_postgres_pool(pool);
+
     let app = Router::new()
         .merge(records::router())
         .layer(CorsLayer::permissive())
-        .with_state(pool);
+        .with_state(db);
 
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     tracing::info!("listening on http://{addr}");

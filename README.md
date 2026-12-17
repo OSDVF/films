@@ -5,7 +5,7 @@ PostgreSQL for storage and protobuf for the wire format.
 
 ```
 proto/record.proto        single source of truth for transport objects
-backend/                  Rust REST API (axum + sqlx + prost)
+backend/                  Rust REST API (axum + SeaORM + prost)
 frontend/                 Vue 3 SPA (logic only, no UI yet)
 scripts/dev.ts            host-side dev runner (backend + frontend)
 docker-compose.yml        db + backend + frontend
