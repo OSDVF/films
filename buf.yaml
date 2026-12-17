@@ -1,0 +1,11 @@
+version: v2
+modules:
+  - path: proto
+lint:
+  use:
+    - STANDARD
+  except:
+    # `films` is a single-package schema, not a versioned API surface.
+    - PACKAGE_VERSION_SUFFIX
+    # The schema lives flat in proto/ instead of mirroring the package path.
+    - PACKAGE_DIRECTORY_MATCH

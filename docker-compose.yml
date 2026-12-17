@@ -1,0 +1,59 @@
+name: films
+
+services:
+  # PostgreSQL always runs in Docker, for both the `docker` and `dev` flows
+  # (`bun run infra` starts only this service).
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: films
+      POSTGRES_PASSWORD: films
+      POSTGRES_DB: films
+    ports:
+      # Host port is configurable so multiple stacks can coexist; see .env.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U films -d films"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Rust REST API (protobuf payloads on /record).
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://films:films@db:5432/films
+      ADDR: 0.0.0.0:8080
+      RUST_LOG: info
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Vue frontend served by Vite from the official bun image.
+  frontend:
+    image: oven/bun:1
+    working_dir: /app
+    command: ["sh", "-c", "bun install && bun run dev --host 0.0.0.0"]
+    restart: unless-stopped
+    environment:
+      # The browser runs on the host, so it reaches the API on localhost.
+      VITE_API_URL: http://localhost:${API_PORT:-8080}
+    volumes:
+      - ./frontend:/app
+      - frontend-node-modules:/app/node_modules
+    ports:
+      - "127.0.0.1:${FE_PORT:-5173}:5173"
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
+  frontend-node-modules:

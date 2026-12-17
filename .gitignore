@@ -1,0 +1,3 @@
+# Root-level installs (bun add at the repo root); frontend/ and backend/
+# carry their own .gitignore files.
+node_modules/

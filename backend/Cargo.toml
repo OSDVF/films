@@ -1,0 +1,26 @@
+[package]
+name = "films-backend"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+axum = "0.8.9"
+chrono = "0.4.46"
+prost = "0.14.6"
+prost-types = "0.14.6"
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "chrono", "migrate", "macros", "runtime-tokio", "tls-rustls"] }
+tokio = { version = "1.54.2", features = ["full"] }
+tower-http = { version = "0.7.1", features = ["cors"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+
+[build-dependencies]
+prost-build = "0.14.6"
+
+# Lean production binary (this is what the Docker image ships).
+[profile.release]
+strip = true          # drop the symbol table
+lto = "thin"          # cross-crate inlining
+codegen-units = 1     # better inlining decisions
+# Unwinding is kept (the default): a panicking request handler takes down
+# only that task, not the whole server process.

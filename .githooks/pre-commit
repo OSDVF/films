@@ -1,0 +1,17 @@
+#!/bin/sh
+# Pre-commit checks for the films repo.
+#
+# Install once per clone with:  bun run hooks
+# (sets `git config core.hooksPath .githooks`)
+#
+# Bypass when needed:           SKIP_CHECKS=1 git commit ...
+set -e
+
+if [ -n "$SKIP_CHECKS" ]; then
+  echo "pre-commit: checks skipped (SKIP_CHECKS is set)"
+  exit 0
+fi
+
+echo "pre-commit: running checks (bun run check)"
+bun run check
+echo "pre-commit: OK"

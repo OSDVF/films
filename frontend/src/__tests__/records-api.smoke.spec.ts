@@ -1,0 +1,71 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest'
+
+import { ApiError } from '@/api/client'
+import {
+  createRecord,
+  deleteRecord,
+  getRecord,
+  listRecords,
+  patchRecord,
+  updateRecord,
+} from '@/api/records'
+
+/**
+ * Opt-in integration test against a live Rust backend:
+ *
+ *   bun run infra
+ *   bun run dev
+ *   VITE_API_URL=http://localhost:8081 bunx vitest run records-api
+ *
+ * Skipped automatically when VITE_API_URL is not set, so `bun run test:unit`
+ * stays green without a running stack.
+ */
+const liveBackend = process.env.VITE_API_URL !== undefined
+
+describe.runIf(liveBackend)('records API against the live backend', () => {
+  it('runs the full CRUD cycle', async () => {
+    const created = await createRecord({
+      name: 'Smoke Test Film',
+      date: new Date('2025-01-01T10:00:00Z'),
+      rating: 4,
+      description: 'A smoke test description',
+    })
+    expect(created.id).toBeGreaterThan(0)
+    expect(created.name).toBe('Smoke Test Film')
+    expect(created.date?.toISOString()).toBe('2025-01-01T10:00:00.000Z')
+    expect(created.rating).toBe(4)
+    expect(created.description).toBe('A smoke test description')
+
+    const list = await listRecords()
+    const listed = list.find((record) => record.id === created.id)
+    expect(listed).toBeDefined()
+    // The list endpoint returns RecordMinified: no description on the wire.
+    expect('description' in listed!).toBe(false)
+
+    const patched = await patchRecord(created.id, { rating: 2, description: 'patched' })
+    expect(patched.rating).toBe(2)
+    expect(patched.name).toBe('Smoke Test Film')
+    expect(patched.description).toBe('patched')
+
+    const updated = await updateRecord(created.id, {
+      name: 'Smoke Test Film II',
+      date: new Date('2025-02-02T20:30:00Z'),
+      rating: 5,
+      description: 'replaced',
+    })
+    expect(updated.name).toBe('Smoke Test Film II')
+    expect(updated.date?.toISOString()).toBe('2025-02-02T20:30:00.000Z')
+    expect(updated.rating).toBe(5)
+    expect(updated.description).toBe('replaced')
+
+    const fetched = await getRecord(created.id)
+    expect(fetched).toEqual(updated)
+
+    expect(await deleteRecord(created.id)).toBe(true)
+    await expect(getRecord(created.id)).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 404,
+    } satisfies Partial<ApiError>)
+  }, 20_000)
+})

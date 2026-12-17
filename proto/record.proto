@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package films;
+
+import "google/protobuf/timestamp.proto";
+
+// A single film watch record.
+message Record {
+  // Server-assigned identifier. Not set when creating (POST).
+  int64 id = 1;
+  // Title of the film.
+  string name = 2;
+  // When the film was watched.
+  google.protobuf.Timestamp date = 3;
+  // Rating from 0 to 5.
+  int32 rating = 4;
+  // Free-form notes about the film.
+  string description = 5;
+}
+
+// Compact projection of Record used by the list endpoint.
+// Omits description to keep list responses small.
+message RecordMinified {
+  int64 id = 1;
+  string name = 2;
+  google.protobuf.Timestamp date = 3;
+  int32 rating = 4;
+}
+
+// Partial update payload for PATCH /record/{id}.
+// Only the fields that are set get applied.
+message RecordPatch {
+  optional string name = 1;
+  optional google.protobuf.Timestamp date = 2;
+  optional int32 rating = 3;
+  optional string description = 4;
+}
+
+// GET /record -> application/x-protobuf
+message ListRecordsResponse {
+  repeated RecordMinified records = 1;
+}
+
+// GET /record/{id} -> application/x-protobuf
+// (the response body is a plain Record)
+
+// DELETE /record/{id} -> application/x-protobuf
+message DeleteRecordResponse {
+  bool deleted = 1;
+}
+
+// Error payload for any non-2xx response.
+message ErrorResponse {
+  string message = 1;
+}

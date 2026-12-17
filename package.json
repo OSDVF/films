@@ -1,0 +1,23 @@
+{
+  "name": "films",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gen": "bun run gen:backend && bun run gen:frontend",
+    "gen:backend": "cd backend && cargo build",
+    "gen:frontend": "cd frontend && bun install && bun run gen:proto",
+    "dev": "bun run gen && bun run scripts/dev.ts",
+    "docker": "bun run gen && docker compose up --build",
+    "infra": "docker compose up -d db",
+    "hooks": "git config core.hooksPath .githooks",
+    "lint:proto": "buf lint",
+    "format:proto": "buf format --write proto",
+    "check:proto": "buf lint && buf format --diff --exit-code proto",
+    "check:backend": "cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings",
+    "check:frontend": "cd frontend && bun run lint && bun run type-check",
+    "check": "bun run check:proto && bun run check:backend && bun run check:frontend"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5"
+  }
+}
