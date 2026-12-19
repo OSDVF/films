@@ -671,7 +671,6 @@ dependencies = [
  "prost-build",
  "prost-types",
  "sea-orm",
- "sqlx",
  "tokio",
  "tower-http",
  "tracing",
@@ -2108,7 +2107,6 @@ dependencies = [
  "sqlx-postgres",
  "sqlx-sqlite",
  "syn 2.0.119",
- "thiserror",
  "tokio",
  "url",
 ]

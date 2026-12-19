@@ -6,9 +6,7 @@ mod records;
 use std::time::Duration;
 
 use axum::Router;
-use sea_orm::SqlxPostgresConnector;
-use sqlx::PgPool;
-use sqlx::postgres::PgPoolOptions;
+use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::EnvFilter;
 
@@ -30,12 +28,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var("DATABASE_URL").unwrap_or_else(|_| DEFAULT_DATABASE_URL.to_string());
     let addr = std::env::var("ADDR").unwrap_or_else(|_| DEFAULT_ADDR.to_string());
 
-    let pool = connect_with_retry(&database_url).await?;
-
-    sqlx::migrate!("./migrations").run(&pool).await?;
-    tracing::info!("database migrations applied");
-
-    let db = SqlxPostgresConnector::from_sqlx_postgres_pool(pool);
+    let db = connect_with_retry(&database_url).await?;
 
     let app = Router::new()
         .merge(records::router())
@@ -51,17 +44,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 /// The database may still be coming up (docker compose / `bun run infra`),
 /// so retry the connection for a few seconds before giving up.
-async fn connect_with_retry(database_url: &str) -> Result<PgPool, Box<dyn std::error::Error>> {
+async fn connect_with_retry(
+    database_url: &str,
+) -> Result<DatabaseConnection, Box<dyn std::error::Error>> {
     const MAX_ATTEMPTS: u32 = 30;
 
+    let mut options = ConnectOptions::new(database_url.to_owned());
+    options
+        .max_connections(5)
+        .acquire_timeout(Duration::from_secs(2));
+
     for attempt in 1..=MAX_ATTEMPTS {
-        match PgPoolOptions::new()
-            .max_connections(5)
-            .acquire_timeout(Duration::from_secs(2))
-            .connect(database_url)
-            .await
-        {
-            Ok(pool) => return Ok(pool),
+        match Database::connect(options.clone()).await {
+            Ok(db) => return Ok(db),
             Err(err) if attempt < MAX_ATTEMPTS => {
                 tracing::warn!(
                     "database not reachable yet (attempt {attempt}/{MAX_ATTEMPTS}): {err}"

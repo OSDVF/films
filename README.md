@@ -58,8 +58,8 @@ bun run dev     # generates proto bindings, then runs:
 ```
 
 The backend connects to the `DATABASE_URL` from `.env`
-(`postgres://films:films@localhost:5433/films` by default) and applies SQL
-migrations on startup. It binds `ADDR` (`127.0.0.1:8080` by default).
+(`postgres://films:films@localhost:5433/films` by default) and binds `ADDR`
+(`127.0.0.1:8080` by default).
 
 ## Everything in Docker
 
