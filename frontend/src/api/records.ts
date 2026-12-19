@@ -3,7 +3,6 @@ import {
   DeleteRecordResponse,
   ListRecordsResponse,
   Record,
-  RecordMinified,
   RecordPatch,
 } from '@/gen/record'
 
@@ -21,12 +20,27 @@ export type RecordInput = Omit<Record, 'id' | 'date'> & { date: Date }
  */
 export type RecordPatchInput = Partial<Omit<Record, 'id'>>
 
+/** Query parameters accepted by {@link listRecords}. */
+export interface ListRecordsParams {
+  /** 1-based page number (backend default: 1). */
+  page?: number
+  /** Records per page, 1..=100 (backend default: 20). */
+  pageSize?: number
+}
+
 /**
- * GET /record -- list every watch recording, newest first.
- * The backend returns `RecordMinified` (no description) to save bandwidth.
+ * GET /record -- one page of watch recordings, newest first.
+ * The backend returns `RecordMinified` items (no description) plus the total
+ * record count and the page that was served.
  */
-export function listRecords(): Promise<RecordMinified[]> {
-  return request('/record', {}, (bytes) => ListRecordsResponse.decode(bytes).records)
+export function listRecords(params: ListRecordsParams = {}): Promise<ListRecordsResponse> {
+  const query = new URLSearchParams()
+  if (params.page !== undefined) query.set('page', String(params.page))
+  if (params.pageSize !== undefined) query.set('page_size', String(params.pageSize))
+  const qs = query.toString()
+  return request(`/record${qs ? `?${qs}` : ''}`, {}, (bytes) =>
+    ListRecordsResponse.decode(bytes),
+  )
 }
 
 /**

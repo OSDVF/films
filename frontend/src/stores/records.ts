@@ -22,15 +22,23 @@ export const useRecordsStore = defineStore('records', () => {
   // The list endpoint returns the minified projection; full records returned
   // by mutations are assignable to it and keep the cache consistent.
   const records = ref<RecordMinified[]>([])
+  const total = ref(0)
+  const page = ref(1)
+  const pageSize = ref(20)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
   const isEmpty = computed(() => records.value.length === 0)
+  const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
 
-  /** Load every recording, replacing the local cache. */
-  async function fetchAll(): Promise<void> {
+  /** Load one page of recordings, replacing the local cache. */
+  async function fetchAll(pageNumber = 1, perPage = pageSize.value): Promise<void> {
     await run(async () => {
-      records.value = await listRecords()
+      const response = await listRecords({ page: pageNumber, pageSize: perPage })
+      records.value = response.records
+      total.value = response.total
+      page.value = response.page
+      pageSize.value = response.pageSize
     })
   }
 
@@ -113,6 +121,10 @@ export const useRecordsStore = defineStore('records', () => {
 
   return {
     records,
+    total,
+    page,
+    pageSize,
+    totalPages,
     loading,
     error,
     isEmpty,

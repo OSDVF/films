@@ -37,8 +37,15 @@ message RecordPatch {
 }
 
 // GET /record
+// Pagination comes from the query string (`page`, `page_size`).
 message ListRecordsResponse {
   repeated RecordMinified records = 1;
+  // Total number of records across all pages.
+  int64 total = 2;
+  // 1-based page number that was returned.
+  int64 page = 3;
+  // Maximum number of records per page.
+  int64 page_size = 4;
 }
 
 // GET /record/{id}

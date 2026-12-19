@@ -38,10 +38,17 @@ describe.runIf(liveBackend)('records API against the live backend', () => {
     expect(created.description).toBe('A smoke test description')
 
     const list = await listRecords()
-    const listed = list.find((record) => record.id === created.id)
+    const listed = list.records.find((record) => record.id === created.id)
     expect(listed).toBeDefined()
     // The list endpoint returns RecordMinified: no description on the wire.
     expect('description' in listed!).toBe(false)
+    expect(list.page).toBe(1)
+    expect(list.pageSize).toBe(20)
+    expect(list.total).toBeGreaterThanOrEqual(1)
+
+    const secondPage = await listRecords({ page: 2, pageSize: 5 })
+    expect(secondPage.page).toBe(2)
+    expect(secondPage.pageSize).toBe(5)
 
     const patched = await patchRecord(created.id, { rating: 2, description: 'patched' })
     expect(patched.rating).toBe(2)

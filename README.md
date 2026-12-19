@@ -99,12 +99,15 @@ message RecordMinified {
 
 | method   | endpoint       | body            | response                     |
 | -------- | -------------- | --------------- | ---------------------------- |
-| `GET`    | `/record`      | –               | `ListRecordsResponse` (`RecordMinified` items) |
+| `GET`    | `/record`      | –               | `ListRecordsResponse` (`RecordMinified` items + `total`/`page`/`page_size`) |
 | `GET`    | `/record/{id}` | –               | `Record`                     |
 | `POST`   | `/record`      | `Record`        | `Record` (with id), `201`    |
 | `PUT`    | `/record/{id}` | `Record`        | `Record` (full replacement)  |
 | `PATCH`  | `/record/{id}` | `RecordPatch`   | `Record` (fields updated)    |
 | `DELETE` | `/record/{id}` | –               | `DeleteRecordResponse`       |
+
+`GET /record` takes `page` (1-based, default `1`) and `page_size` (`1..=100`,
+default `20`) as query-string parameters.
 
 Failures return the matching HTTP status with an `ErrorResponse` protobuf body
 (`400` invalid payload/rating outside 0–5, `404` unknown id, `500` database

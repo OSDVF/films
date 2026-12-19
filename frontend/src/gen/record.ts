@@ -50,12 +50,21 @@ export interface RecordPatch {
   description?: string | undefined;
 }
 
-/** GET /record -> application/x-protobuf */
+/**
+ * GET /record
+ * Pagination comes from the query string (`page`, `page_size`).
+ */
 export interface ListRecordsResponse {
   records: RecordMinified[];
+  /** Total number of records across all pages. */
+  total: number;
+  /** 1-based page number that was returned. */
+  page: number;
+  /** Maximum number of records per page. */
+  pageSize: number;
 }
 
-/** DELETE /record/{id} -> application/x-protobuf */
+/** DELETE /record/{id} */
 export interface DeleteRecordResponse {
   deleted: boolean;
 }
@@ -433,13 +442,22 @@ export const RecordPatch: MessageFns<RecordPatch> = {
 };
 
 function createBaseListRecordsResponse(): ListRecordsResponse {
-  return { records: [] };
+  return { records: [], total: 0, page: 0, pageSize: 0 };
 }
 
 export const ListRecordsResponse: MessageFns<ListRecordsResponse> = {
   encode(message: ListRecordsResponse, writer: BinaryWriter = new BinaryWriter()): BinaryWriter {
     for (const v of message.records) {
       RecordMinified.encode(v!, writer.uint32(10).fork()).join();
+    }
+    if (message.total !== 0) {
+      writer.uint32(16).int64(message.total);
+    }
+    if (message.page !== 0) {
+      writer.uint32(24).int64(message.page);
+    }
+    if (message.pageSize !== 0) {
+      writer.uint32(32).int64(message.pageSize);
     }
     return writer;
   },
@@ -465,6 +483,30 @@ export const ListRecordsResponse: MessageFns<ListRecordsResponse> = {
             message.records.push(RecordMinified.decode(reader, reader.uint32()));
             continue;
           }
+          case 2: {
+            if (tag !== 16) {
+              break;
+            }
+
+            message.total = longToNumber(reader.int64());
+            continue;
+          }
+          case 3: {
+            if (tag !== 24) {
+              break;
+            }
+
+            message.page = longToNumber(reader.int64());
+            continue;
+          }
+          case 4: {
+            if (tag !== 32) {
+              break;
+            }
+
+            message.pageSize = longToNumber(reader.int64());
+            continue;
+          }
         }
         if ((tag & 7) === 4 || tag === 0) {
           break;
@@ -482,6 +524,13 @@ export const ListRecordsResponse: MessageFns<ListRecordsResponse> = {
       records: globalThis.Array.isArray(object?.records)
         ? object.records.map((e: any) => RecordMinified.fromJSON(e))
         : [],
+      total: isSet(object.total) ? globalThis.Number(object.total) : 0,
+      page: isSet(object.page) ? globalThis.Number(object.page) : 0,
+      pageSize: isSet(object.pageSize)
+        ? globalThis.Number(object.pageSize)
+        : isSet(object.page_size)
+        ? globalThis.Number(object.page_size)
+        : 0,
     };
   },
 
@@ -489,6 +538,15 @@ export const ListRecordsResponse: MessageFns<ListRecordsResponse> = {
     const obj: any = {};
     if (message.records?.length) {
       obj.records = message.records.map((e) => RecordMinified.toJSON(e));
+    }
+    if (message.total !== 0) {
+      obj.total = Math.round(message.total);
+    }
+    if (message.page !== 0) {
+      obj.page = Math.round(message.page);
+    }
+    if (message.pageSize !== 0) {
+      obj.pageSize = Math.round(message.pageSize);
     }
     return obj;
   },
@@ -499,6 +557,9 @@ export const ListRecordsResponse: MessageFns<ListRecordsResponse> = {
   fromPartial<I extends Exact<DeepPartial<ListRecordsResponse>, I>>(object: I): ListRecordsResponse {
     const message = createBaseListRecordsResponse();
     message.records = object.records?.map((e) => RecordMinified.fromPartial(e)) || [];
+    message.total = object.total ?? 0;
+    message.page = object.page ?? 0;
+    message.pageSize = object.pageSize ?? 0;
     return message;
   },
 };
