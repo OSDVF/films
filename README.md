@@ -77,7 +77,11 @@ bun run docker  # generates proto bindings on the host, then docker compose up -
 ## REST API
 
 All request and response bodies are **protobuf** messages (content type
-`application/x-protobuf`) defined in `proto/record.proto`.
+`application/x-protobuf`) defined in `proto/record.proto`. Request bodies can
+also be sent as **JSON** (`Content-Type: application/json`) following the
+proto3 JSON mapping (e.g. `date` as an RFC 3339 string). Responses are
+protobuf by default, or JSON when the request sends
+`Accept: application/json`.
 
 ```proto
 message Record {
@@ -115,10 +119,10 @@ error).
 
 ## Codegen
 
-- **Backend**: `backend/build.rs` runs `prost-build` on `proto/record.proto`;
-  the bindings are emitted into `OUT_DIR` and included from
-  `backend/src/proto.rs`. Triggered by any `cargo build`
-  (`bun run gen:backend`).
+- **Backend**: `backend/build.rs` runs `prost-build` (and `pbjson-build` for
+  the JSON serde impls) on `proto/record.proto`; the bindings are emitted into
+  `OUT_DIR` and included from `backend/src/proto.rs`. Triggered by any
+  `cargo build` (`bun run gen:backend`).
 - **Frontend**: `bun run gen:frontend` invokes `protoc` with the
   `protoc-gen-ts_proto` plugin (ts-proto) and writes `frontend/src/gen/record.ts`.
 

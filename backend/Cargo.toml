@@ -6,16 +6,19 @@ edition = "2024"
 [dependencies]
 axum = "0.8.9"
 chrono = "0.4.46"
+pbjson = "0.9"
+pbjson-types = "0.9"
 prost = "0.14.6"
-prost-types = "0.14.6"
 sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "with-chrono", "sqlx-postgres", "runtime-tokio-rustls"] }
 serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 tokio = { version = "1.54.2", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["cors"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 
 [build-dependencies]
+pbjson-build = "0.9"
 prost-build = "0.14.6"
 
 # Lean production binary (this is what the Docker image ships).

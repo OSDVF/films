@@ -2,6 +2,8 @@ mod api;
 mod consts;
 mod entity;
 mod error;
+mod format;
+mod payload;
 mod proto;
 mod util;
 
@@ -31,6 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = Router::new()
         .merge(api::router())
+        .layer(axum::middleware::from_fn(format::negotiate_errors))
         .layer(CorsLayer::permissive())
         .with_state(db);
 

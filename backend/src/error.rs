@@ -1,5 +1,4 @@
 use axum::{
-    body::Bytes,
     http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -74,13 +73,4 @@ pub fn protobuf_response<M: Message>(status: StatusCode, message: &M) -> Respons
         .header(header::CONTENT_TYPE, PROTO_CONTENT_TYPE)
         .body(axum::body::Body::from(buf))
         .expect("valid response")
-}
-
-/// Parse an HTTP body as a protobuf message.
-pub fn decode_body<M: Message + Default>(bytes: &Bytes) -> Result<M, AppError> {
-    M::decode(bytes.as_ref()).map_err(|err| {
-        AppError::BadRequest(format!(
-            "request body is not a valid protobuf message: {err}"
-        ))
-    })
 }
