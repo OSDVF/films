@@ -36,15 +36,15 @@ message RecordPatch {
   optional string description = 4;
 }
 
-// GET /record -> application/x-protobuf
+// GET /record
 message ListRecordsResponse {
   repeated RecordMinified records = 1;
 }
 
-// GET /record/{id} -> application/x-protobuf
+// GET /record/{id}
 // (the response body is a plain Record)
 
-// DELETE /record/{id} -> application/x-protobuf
+// DELETE /record/{id}
 message DeleteRecordResponse {
   bool deleted = 1;
 }

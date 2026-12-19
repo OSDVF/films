@@ -1,7 +1,8 @@
+mod api;
 mod entity;
 mod error;
 mod proto;
-mod records;
+mod util;
 
 use std::time::Duration;
 
@@ -31,7 +32,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db = connect_with_retry(&database_url).await?;
 
     let app = Router::new()
-        .merge(records::router())
+        .merge(api::router())
         .layer(CorsLayer::permissive())
         .with_state(db);
 
@@ -67,5 +68,5 @@ async fn connect_with_retry(
         }
     }
 
-    unreachable!("loop either returns or panics")
+    unreachable!("loop in connect_with_retry either returns or panics")
 }
