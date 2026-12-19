@@ -1,12 +1,16 @@
 use axum::{
     body::Bytes,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::Response,
 };
-use sea_orm::{ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, QueryOrder, Set};
+use sea_orm::{
+    ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, QueryOrder, Set,
+};
+use serde::Deserialize;
 
 use crate::{
+    consts::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE},
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::{AppError, decode_body, protobuf_response},
     proto::{DeleteRecordResponse, ListRecordsResponse, Record, RecordMinified, RecordPatch},
@@ -32,11 +36,40 @@ pub fn router() -> axum::Router<DatabaseConnection> {
 
 // --- handlers ---------------------------------------------------------------
 
+/// Query-string parameters of GET /record.
+#[derive(Debug, Deserialize)]
+struct ListParams {
+    /// 1-based page number (default 1).
+    page: Option<u64>,
+    /// Records per page, 1..=100 (default 20).
+    page_size: Option<u64>,
+}
+
 /// GET /record
-async fn list(State(db): State<DatabaseConnection>) -> Result<Response, AppError> {
-    let records = Records::find()
+async fn list(
+    State(db): State<DatabaseConnection>,
+    Query(params): Query<ListParams>,
+) -> Result<Response, AppError> {
+    let page = params.page.unwrap_or(1);
+    let page_size = params.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+
+    if page == 0 {
+        return Err(AppError::BadRequest("page must be >= 1".into()));
+    }
+    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
+        return Err(AppError::BadRequest(format!(
+            "page_size must be between 1 and {MAX_PAGE_SIZE}, got {page_size}"
+        )));
+    }
+
+    let paginator = Records::find()
         .order_by_desc(Column::Date)
-        .all(&db)
+        .paginate(&db, page_size);
+
+    let total = paginator.num_items().await?;
+    // SeaORM pages are 0-based; the API exposes 1-based page numbers.
+    let records = paginator
+        .fetch_page(page - 1)
         .await?
         .into_iter()
         .map(|model| RecordMinified::from(Record::from(model)))
@@ -44,7 +77,12 @@ async fn list(State(db): State<DatabaseConnection>) -> Result<Response, AppError
 
     Ok(protobuf_response(
         StatusCode::OK,
-        &ListRecordsResponse { records },
+        &ListRecordsResponse {
+            records,
+            total: total as i64,
+            page: page as i64,
+            page_size: page_size as i64,
+        },
     ))
 }
 

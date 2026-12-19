@@ -671,6 +671,7 @@ dependencies = [
  "prost-build",
  "prost-types",
  "sea-orm",
+ "serde",
  "tokio",
  "tower-http",
  "tracing",

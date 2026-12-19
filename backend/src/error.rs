@@ -6,10 +6,8 @@ use axum::{
 use prost::Message;
 use sea_orm::DbErr;
 
+use crate::consts::PROTO_CONTENT_TYPE;
 use crate::proto::ErrorResponse;
-
-/// Content type used for every protobuf payload exchanged with the API.
-pub const PROTO_CONTENT_TYPE: &str = "application/x-protobuf";
 
 /// Application level error that is serialized back to the client as an
 /// `ErrorResponse` protobuf body.

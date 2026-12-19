@@ -1,4 +1,5 @@
 mod api;
+mod consts;
 mod entity;
 mod error;
 mod proto;
@@ -11,10 +12,7 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use tower_http::cors::CorsLayer;
 use tracing_subscriber::EnvFilter;
 
-/// Default DSN; override with `DATABASE_URL`.
-const DEFAULT_DATABASE_URL: &str = "postgres://films:films@localhost:5432/films";
-/// Default listen address; override with `ADDR`.
-const DEFAULT_ADDR: &str = "127.0.0.1:8080";
+use crate::consts::{DEFAULT_ADDR, DEFAULT_DATABASE_URL};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
