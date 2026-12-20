@@ -35,4 +35,9 @@ export default defineConfigWithVueTs(
   ...pluginOxlint.buildFromOxlintConfigFile('.oxlintrc.json'),
 
   skipFormatting,
+  {
+    rules: {
+      quotes: ['error', 'single'],
+    },
+  },
 )
