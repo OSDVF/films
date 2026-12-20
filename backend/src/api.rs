@@ -7,32 +7,43 @@ use sea_orm::{
     ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, QueryOrder, Set,
 };
 use serde::Deserialize;
+use utoipa_axum::{router::OpenApiRouter, routes};
+use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
     consts::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE},
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::AppError,
     format::api_response,
+    openapi,
     payload::Payload,
-    proto::{DeleteRecordResponse, ListRecordsResponse, Record, RecordMinified, RecordPatch},
+    proto::{
+        DeleteRecordResponse, ErrorResponse, ListRecordsResponse, Record, RecordMinified,
+        RecordPatch,
+    },
     util::{
         records::{validate_name, validate_rating},
         time::timestamp_to_chrono,
     },
 };
 
-/// `/record` routes. The router is generic over the database connection;
-/// `main` binds the actual `DatabaseConnection` with `Router::with_state`.
+/// `/record` routes plus the API reference page: Swagger UI at `/docs`,
+/// backed by the OpenAPI document at `/api-docs/openapi.json`.
+///
+/// The router is generic over the database connection; `main` binds the
+/// actual `DatabaseConnection` with `Router::with_state`.
 pub fn router() -> axum::Router<DatabaseConnection> {
-    axum::Router::new()
-        .route("/record", axum::routing::get(list).post(create))
-        .route(
-            "/record/{id}",
-            axum::routing::get(get_one)
-                .put(update)
-                .patch(partial_update)
-                .delete(remove),
-        )
+    let (router, api) = router_and_spec();
+    router.merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", api))
+}
+
+/// The axum routes and the OpenAPI document assembled from the
+/// `#[utoipa::path]` annotations below.
+fn router_and_spec() -> (axum::Router<DatabaseConnection>, utoipa::openapi::OpenApi) {
+    OpenApiRouter::with_openapi(openapi::document())
+        .routes(routes!(list, create))
+        .routes(routes!(get_one, update, partial_update, remove))
+        .split_for_parts()
 }
 
 // --- handlers ---------------------------------------------------------------
@@ -46,7 +57,21 @@ struct ListParams {
     page_size: Option<u64>,
 }
 
-/// GET /record
+/// List records, newest first.
+///
+/// Pagination comes from the query string.
+#[utoipa::path(
+    get,
+    path = "/record",
+    params(
+        ("page" = Option<u64>, Query, description = "1-based page number (default 1)."),
+        ("page_size" = Option<u64>, Query, description = "Records per page, 1..=100 (default 20).")
+    ),
+    responses(
+        (status = 200, description = "The requested page of records.", body = ListRecordsResponse),
+        (status = 400, description = "Invalid `page` or `page_size`.", body = ErrorResponse)
+    )
+)]
 async fn list(
     State(db): State<DatabaseConnection>,
     Query(params): Query<ListParams>,
@@ -87,7 +112,16 @@ async fn list(
     ))
 }
 
-/// GET /record/{id}
+/// Fetch a single record by id.
+#[utoipa::path(
+    get,
+    path = "/record/{id}",
+    params(("id" = i64, Path, description = "Record id.")),
+    responses(
+        (status = 200, description = "The record.", body = Record),
+        (status = 404, description = "No record with this id.", body = ErrorResponse)
+    )
+)]
 async fn get_one(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
@@ -96,7 +130,19 @@ async fn get_one(
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
-/// POST /record
+/// Create a record; the server assigns the id.
+///
+/// `name`, `date` and `rating` are validated: `name` must be non-empty,
+/// `rating` must be in 0..=5 and `date` must be set.
+#[utoipa::path(
+    post,
+    path = "/record",
+    request_body = Record,
+    responses(
+        (status = 201, description = "The created record.", body = Record),
+        (status = 400, description = "Invalid payload.", body = ErrorResponse)
+    )
+)]
 async fn create(
     State(db): State<DatabaseConnection>,
     Payload(payload): Payload<Record>,
@@ -106,7 +152,20 @@ async fn create(
     Ok(api_response(StatusCode::CREATED, Record::from(model)))
 }
 
-/// PUT /record/{id} -- full replacement.
+/// Replace a record completely.
+///
+/// The id comes from the path; an `id` in the body is ignored.
+#[utoipa::path(
+    put,
+    path = "/record/{id}",
+    params(("id" = i64, Path, description = "Record id.")),
+    request_body = Record,
+    responses(
+        (status = 200, description = "The updated record.", body = Record),
+        (status = 400, description = "Invalid payload.", body = ErrorResponse),
+        (status = 404, description = "No record with this id.", body = ErrorResponse)
+    )
+)]
 async fn update(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
@@ -125,7 +184,24 @@ async fn update(
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
-/// PATCH /record/{id} -- partial update of the provided fields only.
+/// Update only the fields present in the body.
+///
+/// At least one of `name`, `date`, `rating` or `description` must be set.
+#[utoipa::path(
+    patch,
+    path = "/record/{id}",
+    params(("id" = i64, Path, description = "Record id.")),
+    request_body = RecordPatch,
+    responses(
+        (status = 200, description = "The updated record.", body = Record),
+        (
+            status = 400,
+            description = "Empty patch or an invalid field value.",
+            body = ErrorResponse
+        ),
+        (status = 404, description = "No record with this id.", body = ErrorResponse)
+    )
+)]
 async fn partial_update(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
@@ -144,7 +220,16 @@ async fn partial_update(
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
-/// DELETE /record/{id}
+/// Delete a record.
+#[utoipa::path(
+    delete,
+    path = "/record/{id}",
+    params(("id" = i64, Path, description = "Record id.")),
+    responses(
+        (status = 200, description = "The record was deleted.", body = DeleteRecordResponse),
+        (status = 404, description = "No record with this id.", body = ErrorResponse)
+    )
+)]
 async fn remove(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
@@ -197,4 +282,115 @@ fn apply_patch(active: &mut ActiveModel, patch: RecordPatch) -> Result<(), AppEr
         active.description = Set(description);
     }
     Ok(())
+}
+
+// --- tests ------------------------------------------------------------------
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The spec must document every route and mirror the JSON field names and
+    /// types that `pbjson` actually emits (proto3 JSON mapping).
+    #[test]
+    fn openapi_documents_record_api() {
+        let (_, api) = router_and_spec();
+        let spec = serde_json::to_value(api).expect("OpenApi serializes to JSON");
+
+        // All six operations are documented.
+        let paths = &spec["paths"];
+        for (path, method) in [
+            ("/record", "get"),
+            ("/record", "post"),
+            ("/record/{id}", "get"),
+            ("/record/{id}", "put"),
+            ("/record/{id}", "patch"),
+            ("/record/{id}", "delete"),
+        ] {
+            assert!(
+                paths[path][method].is_object(),
+                "missing {method} {path} in the spec"
+            );
+        }
+
+        let schemas = &spec["components"]["schemas"];
+
+        // proto3 JSON mapping: `page_size` travels as `pageSize` ...
+        assert!(
+            schemas["ListRecordsResponse"]["properties"]["pageSize"].is_object(),
+            "ListRecordsResponse must expose `pageSize`"
+        );
+        // ... and int64 fields are JSON strings.
+        assert_eq!(schemas["Record"]["properties"]["id"]["type"], "string");
+        assert_eq!(
+            schemas["ListRecordsResponse"]["properties"]["total"]["type"],
+            "string"
+        );
+
+        // `date` is an RFC 3339 string, inline or via the shared `Timestamp`
+        // schema that `build.rs` points the prost `date` fields at.
+        let date = &schemas["Record"]["properties"]["date"];
+        let date = if date["$ref"].is_string() {
+            &schemas["Timestamp"]
+        } else {
+            date
+        };
+        assert_eq!(date["type"], "string");
+        assert_eq!(date["format"], "date-time");
+
+        // The server assigns `id`, so clients need not send it; proto3 omits
+        // default-valued fields (`rating` 0, empty `description`), so only
+        // `name` and `date` are genuinely required on the wire.
+        let required = schemas["Record"]["required"]
+            .as_array()
+            .expect("Record.required");
+        let required: Vec<_> = required.iter().filter_map(|value| value.as_str()).collect();
+        assert_eq!(required, ["name", "date"], "Record.required");
+
+        let minified_required = schemas["RecordMinified"]["required"]
+            .as_array()
+            .expect("RecordMinified.required");
+        let minified_required: Vec<_> = minified_required
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect();
+        assert_eq!(
+            minified_required,
+            ["name", "date"],
+            "RecordMinified.required"
+        );
+
+        // An empty page omits `records` and (with no rows at all) `total`,
+        // but `page`/`pageSize` are always >= 1.
+        let list_required = schemas["ListRecordsResponse"]["required"]
+            .as_array()
+            .expect("ListRecordsResponse.required");
+        let list_required: Vec<_> = list_required
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect();
+        assert_eq!(
+            list_required,
+            ["page", "pageSize"],
+            "ListRecordsResponse.required"
+        );
+
+        // A patch may set any subset of fields.
+        let patch_required = schemas["RecordPatch"]
+            .get("required")
+            .and_then(|required| required.as_array())
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        assert!(
+            patch_required.is_empty(),
+            "RecordPatch must not require any field"
+        );
+
+        // Swagger UI shows the range next to the field; the text comes from
+        // the `// Rating from 0 to 5.` comment in record.proto.
+        assert_eq!(
+            schemas["Record"]["properties"]["rating"]["description"],
+            "Rating from 0 to 5."
+        );
+    }
 }

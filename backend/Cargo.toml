@@ -16,6 +16,11 @@ tokio = { version = "1.54.2", features = ["full"] }
 tower-http = { version = "0.7.1", features = ["cors"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
+utoipa = "6"
+utoipa-axum = "0.3"
+# `vendored` ships the Swagger UI assets inside the crate so builds never
+# reach the network; `axum` enables the `Router::merge` integration.
+utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 
 [build-dependencies]
 pbjson-build = "0.9"

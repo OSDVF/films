@@ -3,6 +3,7 @@ mod consts;
 mod entity;
 mod error;
 mod format;
+mod openapi;
 mod payload;
 mod proto;
 mod util;
