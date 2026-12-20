@@ -12,7 +12,7 @@ use crate::{
     consts::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE},
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::AppError,
-    format::ResponseFormat,
+    format::api_response,
     payload::Payload,
     proto::{DeleteRecordResponse, ListRecordsResponse, Record, RecordMinified, RecordPatch},
     util::{
@@ -50,7 +50,6 @@ struct ListParams {
 async fn list(
     State(db): State<DatabaseConnection>,
     Query(params): Query<ListParams>,
-    format: ResponseFormat,
 ) -> Result<Response, AppError> {
     let page = params.page.unwrap_or(1);
     let page_size = params.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
@@ -77,9 +76,9 @@ async fn list(
         .map(|model| RecordMinified::from(Record::from(model)))
         .collect();
 
-    Ok(format.response(
+    Ok(api_response(
         StatusCode::OK,
-        &ListRecordsResponse {
+        ListRecordsResponse {
             records,
             total: total as i64,
             page: page as i64,
@@ -92,28 +91,25 @@ async fn list(
 async fn get_one(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
-    format: ResponseFormat,
 ) -> Result<Response, AppError> {
     let model = fetch_record(&db, id).await?;
-    Ok(format.response(StatusCode::OK, &Record::from(model)))
+    Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
 /// POST /record
 async fn create(
     State(db): State<DatabaseConnection>,
-    format: ResponseFormat,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
     let model = ActiveModel::try_from(payload)?.insert(&db).await?;
 
-    Ok(format.response(StatusCode::CREATED, &Record::from(model)))
+    Ok(api_response(StatusCode::CREATED, Record::from(model)))
 }
 
 /// PUT /record/{id} -- full replacement.
 async fn update(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
-    format: ResponseFormat,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
     let active = ActiveModel {
@@ -126,14 +122,13 @@ async fn update(
         err => err.into(),
     })?;
 
-    Ok(format.response(StatusCode::OK, &Record::from(model)))
+    Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
 /// PATCH /record/{id} -- partial update of the provided fields only.
 async fn partial_update(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
-    format: ResponseFormat,
     Payload(patch): Payload<RecordPatch>,
 ) -> Result<Response, AppError> {
     if is_empty_patch(&patch) {
@@ -146,14 +141,13 @@ async fn partial_update(
     apply_patch(&mut active, patch)?;
 
     let model = active.update(&db).await?;
-    Ok(format.response(StatusCode::OK, &Record::from(model)))
+    Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
 /// DELETE /record/{id}
 async fn remove(
     Path(id): Path<i64>,
     State(db): State<DatabaseConnection>,
-    format: ResponseFormat,
 ) -> Result<Response, AppError> {
     let deleted = Records::delete_by_id(id).exec(&db).await?.rows_affected > 0;
 
@@ -161,7 +155,10 @@ async fn remove(
         return Err(not_found(id));
     }
 
-    Ok(format.response(StatusCode::OK, &DeleteRecordResponse { deleted: true }))
+    Ok(api_response(
+        StatusCode::OK,
+        DeleteRecordResponse { deleted: true },
+    ))
 }
 
 // --- helpers ----------------------------------------------------------------

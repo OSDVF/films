@@ -33,7 +33,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let app = Router::new()
         .merge(api::router())
-        .layer(axum::middleware::from_fn(format::negotiate_errors))
+        .layer(axum::middleware::from_fn(format::negotiate))
         .layer(CorsLayer::permissive())
         .with_state(db);
 

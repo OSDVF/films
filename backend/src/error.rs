@@ -1,11 +1,10 @@
 use axum::{
-    http::{StatusCode, header},
+    http::StatusCode,
     response::{IntoResponse, Response},
 };
-use prost::Message;
 use sea_orm::DbErr;
 
-use crate::consts::PROTO_CONTENT_TYPE;
+use crate::format::api_response;
 use crate::proto::ErrorResponse;
 
 /// Application level error that is serialized back to the client as an
@@ -51,26 +50,11 @@ impl IntoResponse for AppError {
         if status == StatusCode::INTERNAL_SERVER_ERROR {
             tracing::error!(error = %self, "request failed");
         }
-        protobuf_response(
+        api_response(
             status,
-            &ErrorResponse {
+            ErrorResponse {
                 message: self.to_string(),
             },
         )
     }
-}
-
-/// Serialize a protobuf message into an HTTP response.
-pub fn protobuf_response<M: Message>(status: StatusCode, message: &M) -> Response {
-    let mut buf = Vec::with_capacity(message.encoded_len());
-    // Writing into a `Vec` never fails.
-    message
-        .encode(&mut buf)
-        .expect("encoding into a Vec is infallible");
-
-    Response::builder()
-        .status(status)
-        .header(header::CONTENT_TYPE, PROTO_CONTENT_TYPE)
-        .body(axum::body::Body::from(buf))
-        .expect("valid response")
 }

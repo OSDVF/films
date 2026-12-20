@@ -1,119 +1,84 @@
-//! Response content negotiation based on the `Accept` header.
+//! Response encoding and content negotiation based on the `Accept` header.
+
+use std::sync::Arc;
 
 use axum::{
     body::Body,
-    extract::{FromRequestParts, Request},
+    extract::Request,
     http::{
-        HeaderValue, StatusCode,
+        HeaderMap, HeaderValue, StatusCode,
         header::{ACCEPT, CONTENT_TYPE},
-        request::Parts,
     },
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use prost::Message;
 use serde::Serialize;
 
 use crate::consts::{JSON_CONTENT_TYPE, PROTO_CONTENT_TYPE};
-use crate::error::protobuf_response;
-use crate::proto::ErrorResponse;
 
-/// Response representation requested by the client.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResponseFormat {
-    Protobuf,
-    Json,
-}
+/// Type-erased JSON encoder attached to a response by [`api_response`].
+///
+/// Extensions must be `Clone`, hence the `Arc`.
+#[derive(Clone)]
+struct JsonBody(Arc<dyn Fn() -> Vec<u8> + Send + Sync>);
 
-impl<S> FromRequestParts<S> for ResponseFormat
-where
-    S: Send + Sync,
-{
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        Ok(if accepts_json(&parts.headers) {
-            Self::Json
-        } else {
-            Self::Protobuf
-        })
-    }
-}
-
-impl ResponseFormat {
-    /// Encode `message` in the negotiated representation.
-    pub fn response<M>(self, status: StatusCode, message: &M) -> Response
-    where
-        M: Message + Serialize,
-    {
-        match self {
-            Self::Protobuf => protobuf_response(status, message),
-            Self::Json => json_response(status, message),
-        }
-    }
-}
-
-/// Serialize a message into an `application/json` HTTP response.
-pub fn json_response<M: Serialize>(status: StatusCode, message: &M) -> Response {
-    let body = serde_json::to_vec(message).expect("serializing a protobuf message is infallible");
+/// Serialize a protobuf message into an HTTP response.
+pub fn protobuf_response<M: Message>(status: StatusCode, message: &M) -> Response {
+    let mut buf = Vec::with_capacity(message.encoded_len());
+    // Writing into a `Vec` never fails.
+    message
+        .encode(&mut buf)
+        .expect("encoding into a Vec is infallible");
 
     Response::builder()
         .status(status)
-        .header(CONTENT_TYPE, JSON_CONTENT_TYPE)
-        .body(Body::from(body))
+        .header(CONTENT_TYPE, PROTO_CONTENT_TYPE)
+        .body(Body::from(buf))
         .expect("valid response")
 }
 
+/// Build a protobuf response that [`negotiate`] can re-encode as JSON.
+///
+/// This is the single construction point for API payloads, used both by
+/// handlers and by `AppError`'s `IntoResponse`. The message is encoded as
+/// protobuf right away and moved into a lazy JSON encoder, so JSON
+/// serialization only happens if the client actually asks for it.
+pub fn api_response<M>(status: StatusCode, message: M) -> Response
+where
+    M: Message + Serialize + Send + Sync + 'static,
+{
+    let mut response = protobuf_response(status, &message);
+    response.extensions_mut().insert(JsonBody(Arc::new(move || {
+        serde_json::to_vec(&message).expect("serializing a protobuf message is infallible")
+    })));
+    response
+}
+
 /// Whether the `Accept` header asks for JSON.
-fn accepts_json(headers: &axum::http::HeaderMap) -> bool {
+fn accepts_json(headers: &HeaderMap) -> bool {
     headers
         .get(ACCEPT)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|accept| accept.contains(JSON_CONTENT_TYPE))
 }
 
-/// Upper bound for buffering an error body during negotiation.
-const MAX_ERROR_BODY: usize = 1024 * 1024;
-
-/// Rewrites protobuf error bodies as JSON when the client accepts JSON.
-///
-/// Success bodies are negotiated by the handlers themselves; errors are
-/// produced by `AppError`'s `IntoResponse`, which has no access to the request,
-/// so the representation is swapped here.
-pub async fn negotiate_errors(req: Request, next: Next) -> Response {
+/// Re-encodes API payloads as JSON when the request's `Accept` header asks
+/// for it. Responses without a [`JsonBody`] extension pass through untouched.
+pub async fn negotiate(req: Request, next: Next) -> Response {
     let wants_json = accepts_json(req.headers());
-    let response = next.run(req).await;
+    let mut response = next.run(req).await;
 
-    if !wants_json || response.status().is_success() {
+    if !wants_json {
         return response;
     }
-    let is_protobuf = response
-        .headers()
-        .get(CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        == Some(PROTO_CONTENT_TYPE);
-    if !is_protobuf {
+    let Some(JsonBody(to_json)) = response.extensions_mut().remove::<JsonBody>() else {
         return response;
-    }
-
-    let (mut parts, body) = response.into_parts();
-    let bytes = match axum::body::to_bytes(body, MAX_ERROR_BODY).await {
-        Ok(bytes) => bytes,
-        Err(_) => {
-            return (StatusCode::INTERNAL_SERVER_ERROR, "error body too large").into_response();
-        }
     };
 
-    // Every non-2xx protobuf body is an `ErrorResponse`.
-    match ErrorResponse::decode(bytes.as_ref()) {
-        Ok(error) => {
-            let json = serde_json::to_vec(&error).expect("serializing ErrorResponse is infallible");
-            parts
-                .headers
-                .insert(CONTENT_TYPE, HeaderValue::from_static(JSON_CONTENT_TYPE));
-            Response::from_parts(parts, Body::from(json))
-        }
-        // Not decodable: hand the original body back untouched.
-        Err(_) => Response::from_parts(parts, Body::from(bytes)),
-    }
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static(JSON_CONTENT_TYPE));
+    *response.body_mut() = Body::from(to_json());
+    response
 }
