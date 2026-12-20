@@ -4,7 +4,8 @@ use axum::{
     response::Response,
 };
 use sea_orm::{
-    ActiveModelTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, QueryOrder, Set,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder, Set,
 };
 use serde::Deserialize;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -213,10 +214,22 @@ async fn partial_update(
         ));
     }
 
-    let mut active: ActiveModel = fetch_record(&db, id).await?.into();
+    // The record is never read first: `set` only puts the patched columns in
+    // the SET clause (everything else stays `NotSet`), so a single
+    // `UPDATE ... RETURNING` applies the patch and yields the merged row.
+    // Columns the patch leaves alone keep their stored values.
+    let mut active: ActiveModel = Default::default();
     apply_patch(&mut active, patch)?;
 
-    let model = active.update(&db).await?;
+    let model = Records::update_many()
+        .set(active)
+        .filter(Column::Id.eq(id))
+        .exec_with_returning(&db)
+        .await?
+        .into_iter()
+        .next()
+        .ok_or_else(|| not_found(id))?;
+
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
