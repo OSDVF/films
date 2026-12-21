@@ -8,6 +8,8 @@ argon2 = { version = "0.5", features = ["std"] }
 axum = "0.8.9"
 base64 = "0.22"
 chrono = "0.4.46"
+cookie = "0.18"
+jsonwebtoken = { version = "11", features = ["rust_crypto"] }
 pbjson = "0.9"
 pbjson-types = "0.9"
 prost = "0.14.6"

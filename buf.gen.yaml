@@ -1,0 +1,12 @@
+version: v2
+# Frontend TypeScript bindings; `buf generate` runs over every .proto in the
+# `proto` module declared by buf.yaml.
+plugins:
+  - local: ./frontend/node_modules/.bin/protoc-gen-ts_proto
+    out: frontend/src/gen
+    opt:
+      - useDate=date
+      - forceLong=number
+      - outputServices=none
+      - env=browser
+      - esModuleInterop=true

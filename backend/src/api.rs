@@ -1,4 +1,10 @@
-use axum::{extract::State, http::StatusCode, response::Response};
+use std::net::SocketAddr;
+
+use axum::{
+    extract::{ConnectInfo, State},
+    http::{HeaderValue, StatusCode, header::SET_COOKIE},
+    response::{IntoResponse, Response},
+};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait,
     QueryFilter, QueryOrder, Set,
@@ -8,15 +14,16 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
-    consts::{DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE},
+    auth::{self, AuthState},
+    consts::{DEFAULT_PAGE_SIZE, MAX_LOGIN_LEN, MAX_PAGE, MAX_PAGE_SIZE, MAX_PASSWORD_LEN},
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::AppError,
     format::api_response,
     openapi,
     payload::{ApiPath, ApiQuery, Payload},
     proto::{
-        DeleteRecordResponse, ErrorResponse, ListRecordsResponse, Record, RecordMinified,
-        RecordPatch,
+        DeleteRecordResponse, ErrorResponse, ListRecordsResponse, LoginRequest, LoginResponse,
+        Record, RecordMinified, RecordPatch,
     },
     util::{
         records::{validate_description, validate_name, validate_rating},
@@ -24,13 +31,13 @@ use crate::{
     },
 };
 
-/// `/record` routes plus, when `enable_docs` is set, the API reference page:
-/// Swagger UI at `/docs`, backed by the OpenAPI document at
+/// `/record`, `/auth` routes plus, when `enable_docs` is set, the API
+/// reference page: Swagger UI at `/docs`, backed by the OpenAPI document at
 /// `/api-docs/openapi.json`.
 ///
-/// The router is generic over the database connection; `main` binds the
-/// actual `DatabaseConnection` with `Router::with_state`.
-pub fn router(enable_docs: bool) -> axum::Router<DatabaseConnection> {
+/// The router is generic over the application state; `main` binds the actual
+/// [`AuthState`] with `Router::with_state`.
+pub fn router(enable_docs: bool) -> axum::Router<AuthState> {
     let (router, api) = router_and_spec();
     if enable_docs {
         router.merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", api))
@@ -41,11 +48,73 @@ pub fn router(enable_docs: bool) -> axum::Router<DatabaseConnection> {
 
 /// The axum routes and the OpenAPI document assembled from the
 /// `#[utoipa::path]` annotations below.
-fn router_and_spec() -> (axum::Router<DatabaseConnection>, utoipa::openapi::OpenApi) {
+fn router_and_spec() -> (axum::Router<AuthState>, utoipa::openapi::OpenApi) {
     OpenApiRouter::with_openapi(openapi::document())
+        .routes(routes!(login))
+        .routes(routes!(logout))
         .routes(routes!(list, create))
         .routes(routes!(get_one, update, partial_update, remove))
         .split_for_parts()
+}
+
+// --- auth handlers -----------------------------------------------------------
+
+/// Log in with the admin credentials.
+///
+/// The JWT is returned in the body for API clients and also set as an
+/// HttpOnly session cookie for browsers.
+#[utoipa::path(
+    post,
+    path = "/auth/login",
+    request_body = LoginRequest,
+    responses(
+        (status = 200, description = "Authenticated.", body = LoginResponse),
+        (status = 400, description = "Invalid payload.", body = ErrorResponse),
+        (status = 401, description = "Invalid credentials.", body = ErrorResponse),
+        (status = 429, description = "Too many failed attempts.", body = ErrorResponse)
+    )
+)]
+async fn login(
+    State(state): State<AuthState>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    Payload(request): Payload<LoginRequest>,
+) -> Result<Response, AppError> {
+    if request.login.is_empty()
+        || request.login.len() > MAX_LOGIN_LEN
+        || request.password.len() > MAX_PASSWORD_LEN
+    {
+        return Err(AppError::BadRequest(
+            "login and password are required and must be within the allowed length".into(),
+        ));
+    }
+
+    auth::authenticate_throttled(&state, addr.ip(), &request.login, &request.password).await?;
+
+    let (token, expires_at) = auth::issue_token(&state.jwt, &request.login)?;
+    let cookie = auth::session_cookie(&token, state.jwt.ttl, state.jwt.cookie_secure);
+
+    let mut response = api_response(StatusCode::OK, LoginResponse { token, expires_at });
+    response.headers_mut().insert(
+        SET_COOKIE,
+        HeaderValue::from_str(&cookie)
+            .map_err(|_| AppError::Internal("could not build session cookie".into()))?,
+    );
+    Ok(response)
+}
+
+/// Log out by clearing the session cookie.
+#[utoipa::path(
+    post,
+    path = "/auth/logout",
+    responses((status = 204, description = "Session cookie cleared."))
+)]
+async fn logout(State(state): State<AuthState>) -> Response {
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    if let Ok(cookie) = HeaderValue::from_str(&auth::clear_session_cookie(state.jwt.cookie_secure))
+    {
+        response.headers_mut().insert(SET_COOKIE, cookie);
+    }
+    response
 }
 
 // --- handlers ---------------------------------------------------------------
@@ -75,7 +144,7 @@ struct ListParams {
     )
 )]
 async fn list(
-    State(db): State<DatabaseConnection>,
+    State(state): State<AuthState>,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Response, AppError> {
     let page = params.page.unwrap_or(1);
@@ -100,7 +169,7 @@ async fn list(
         // `date` alone is not unique; without a tiebreaker rows could drift
         // between pages.
         .order_by_desc(Column::Id)
-        .paginate(&db, page_size);
+        .paginate(&state.db, page_size);
 
     let total = paginator.num_items().await?;
     // SeaORM pages are 0-based; the API exposes 1-based page numbers.
@@ -135,9 +204,9 @@ async fn list(
 )]
 async fn get_one(
     ApiPath(id): ApiPath<i64>,
-    State(db): State<DatabaseConnection>,
+    State(state): State<AuthState>,
 ) -> Result<Response, AppError> {
-    let model = fetch_record(&db, id).await?;
+    let model = fetch_record(&state.db, id).await?;
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
@@ -155,10 +224,10 @@ async fn get_one(
     )
 )]
 async fn create(
-    State(db): State<DatabaseConnection>,
+    State(state): State<AuthState>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
-    let model = ActiveModel::try_from(payload)?.insert(&db).await?;
+    let model = ActiveModel::try_from(payload)?.insert(&state.db).await?;
 
     Ok(api_response(StatusCode::CREATED, Record::from(model)))
 }
@@ -179,7 +248,7 @@ async fn create(
 )]
 async fn update(
     ApiPath(id): ApiPath<i64>,
-    State(db): State<DatabaseConnection>,
+    State(state): State<AuthState>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
     let active = ActiveModel {
@@ -187,7 +256,7 @@ async fn update(
         ..ActiveModel::try_from(payload)?
     };
 
-    let model = active.update(&db).await.map_err(|err| match err {
+    let model = active.update(&state.db).await.map_err(|err| match err {
         DbErr::RecordNotUpdated => not_found(id),
         err => err.into(),
     })?;
@@ -215,7 +284,7 @@ async fn update(
 )]
 async fn partial_update(
     ApiPath(id): ApiPath<i64>,
-    State(db): State<DatabaseConnection>,
+    State(state): State<AuthState>,
     Payload(patch): Payload<RecordPatch>,
 ) -> Result<Response, AppError> {
     if is_empty_patch(&patch) {
@@ -234,7 +303,7 @@ async fn partial_update(
     let model = Records::update_many()
         .set(active)
         .filter(Column::Id.eq(id))
-        .exec_with_returning(&db)
+        .exec_with_returning(&state.db)
         .await?
         .into_iter()
         .next()
@@ -255,9 +324,13 @@ async fn partial_update(
 )]
 async fn remove(
     ApiPath(id): ApiPath<i64>,
-    State(db): State<DatabaseConnection>,
+    State(state): State<AuthState>,
 ) -> Result<Response, AppError> {
-    let deleted = Records::delete_by_id(id).exec(&db).await?.rows_affected > 0;
+    let deleted = Records::delete_by_id(id)
+        .exec(&state.db)
+        .await?
+        .rows_affected
+        > 0;
 
     if !deleted {
         return Err(not_found(id));
@@ -329,6 +402,8 @@ mod tests {
             ("/record/{id}", "put"),
             ("/record/{id}", "patch"),
             ("/record/{id}", "delete"),
+            ("/auth/login", "post"),
+            ("/auth/logout", "post"),
         ] {
             assert!(
                 paths[path][method].is_object(),

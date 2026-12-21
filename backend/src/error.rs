@@ -17,6 +17,7 @@ pub enum AppError {
     NotFound(String),
     UnsupportedMediaType(String),
     TooManyRequests { retry_after_secs: u64 },
+    Internal(String),
     Database(DbErr),
 }
 
@@ -34,6 +35,7 @@ impl std::fmt::Display for AppError {
                 f,
                 "too many requests, retry after {retry_after_secs} seconds"
             ),
+            AppError::Internal(msg) => write!(f, "internal error: {msg}"),
             AppError::Database(err) => write!(f, "database error: {err}"),
         }
     }
@@ -56,7 +58,7 @@ impl AppError {
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
             AppError::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             AppError::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
-            AppError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+            AppError::Internal(_) | AppError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
 }
@@ -64,12 +66,12 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let status = self.status();
-        let is_database_error = matches!(&self, AppError::Database(_));
+        let is_internal_error = matches!(&self, AppError::Database(_) | AppError::Internal(_));
 
         // Internal failures are logged in full server-side but never sent to
         // the client: database errors can carry SQL fragments, constraint and
         // column names, and row values.
-        let message = if is_database_error {
+        let message = if is_internal_error {
             tracing::error!(error = %self, "request failed");
             "internal server error".to_owned()
         } else {

@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package films;
+
+// Authentication messages: POST /auth/login.
+
+message LoginRequest {
+  string login = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  // Bearer token for the Authorization header. Browsers receive the same
+  // token as an HttpOnly cookie and should ignore this field.
+  string token = 1;
+  // Seconds since the Unix epoch at which the token expires.
+  int64 expires_at = 2;
+}

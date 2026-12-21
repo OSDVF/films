@@ -2,10 +2,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")?;
     let out_dir = std::env::var("OUT_DIR")?;
     let proto_dir = format!("{manifest_dir}/../proto");
-    let protos = format!("{proto_dir}/record.proto");
+    let protos = [
+        format!("{proto_dir}/record.proto"),
+        format!("{proto_dir}/login.proto"),
+    ];
     let descriptor_path = format!("{out_dir}/films_descriptor.bin");
 
-    println!("cargo::rerun-if-changed={protos}");
+    for proto in &protos {
+        println!("cargo::rerun-if-changed={proto}");
+    }
     println!("cargo::rerun-if-changed={proto_dir}");
 
     let mut config = prost_build::Config::new();
@@ -88,7 +93,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "#[schema(value_type = crate::openapi::Timestamp, required = false)]",
     );
 
-    config.compile_protos(&[protos], &[proto_dir])?;
+    config.compile_protos(&protos, &[proto_dir])?;
 
     // JSON (de)serialization following the proto3 JSON mapping, so request
     // bodies can be sent as `application/json` as well as protobuf.

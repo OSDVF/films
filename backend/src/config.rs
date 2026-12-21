@@ -37,6 +37,9 @@ pub struct Config {
     pub enable_docs: bool,
     pub admin_login: Option<String>,
     pub admin_password: Option<String>,
+    pub jwt_secret: String,
+    pub jwt_ttl: Duration,
+    pub cookie_secure: bool,
     pub rate_limit_per_minute: u32,
     pub auth_failure_limit: u32,
     pub auth_failure_window: Duration,
@@ -59,6 +62,9 @@ impl std::fmt::Debug for Config {
                 "admin_password",
                 &self.admin_password.as_ref().map(|_| "<redacted>"),
             )
+            .field("jwt_secret", &"<redacted>")
+            .field("jwt_ttl", &self.jwt_ttl)
+            .field("cookie_secure", &self.cookie_secure)
             .field("rate_limit_per_minute", &self.rate_limit_per_minute)
             .field("auth_failure_limit", &self.auth_failure_limit)
             .field("auth_failure_window", &self.auth_failure_window)
@@ -112,6 +118,10 @@ impl Config {
             enable_docs: parse_bool("ENABLE_DOCS", false)?,
             admin_login: env_var("DEFAULT_ADMIN_LOGIN"),
             admin_password: env_var("DEFAULT_ADMIN_PASSWORD"),
+            jwt_secret: env_var("JWT_SECRET")
+                .ok_or_else(|| ConfigError::new("JWT_SECRET is required"))?,
+            jwt_ttl: Duration::from_secs(parse_or("JWT_TTL_SECS", 3600)?),
+            cookie_secure: parse_bool("COOKIE_SECURE", true)?,
             rate_limit_per_minute: parse_or("RATE_LIMIT_PER_MINUTE", 120)?,
             auth_failure_limit: parse_or("AUTH_FAILURE_LIMIT", 10)?,
             auth_failure_window: Duration::from_secs(parse_or("AUTH_FAILURE_WINDOW_SECS", 300)?),
@@ -124,6 +134,14 @@ impl Config {
     /// Rejects values that would silently disable the service (a limit of
     /// zero, for example, would reject every request).
     fn validated(self) -> Result<Self, ConfigError> {
+        if self.jwt_secret.len() < 32 {
+            return Err(ConfigError::new(
+                "JWT_SECRET must be at least 32 characters",
+            ));
+        }
+        if self.jwt_ttl.is_zero() {
+            return Err(ConfigError::new("JWT_TTL_SECS must be > 0"));
+        }
         if self.rate_limit_per_minute == 0 {
             return Err(ConfigError::new("RATE_LIMIT_PER_MINUTE must be > 0"));
         }

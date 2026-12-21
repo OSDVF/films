@@ -25,7 +25,11 @@ use sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use tower_http::{cors::CorsLayer, set_header::SetResponseHeaderLayer, timeout::TimeoutLayer};
 use tracing_subscriber::EnvFilter;
 
-use crate::{auth::AuthState, config::Config, ratelimit::RateLimiter};
+use crate::{
+    auth::{AuthState, JwtConfig},
+    config::Config,
+    ratelimit::RateLimiter,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -57,6 +61,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.auth_failure_window,
         )),
         dummy_hash,
+        jwt: Arc::new(JwtConfig {
+            secret: Arc::from(config.jwt_secret.as_bytes()),
+            ttl: config.jwt_ttl,
+            cookie_secure: config.cookie_secure,
+        }),
     };
     let request_limiter = Arc::new(RateLimiter::new(
         config.rate_limit_per_minute,
@@ -74,13 +83,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Method::OPTIONS,
         ])
         .allow_headers([header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE])
+        // Required for the session cookie to be sent by a browser SPA on a
+        // different origin; `allow_origin` is a single explicit origin, never
+        // a wildcard, when credentials are allowed.
+        .allow_credentials(true)
         .max_age(Duration::from_secs(3600));
 
     let app = Router::new()
         .merge(api::router(config.enable_docs))
         // Innermost: only authenticated requests reach a handler.
         .layer(middleware::from_fn_with_state(
-            auth_state,
+            auth_state.clone(),
             auth::require_auth,
         ))
         .layer(TimeoutLayer::with_status_code(
@@ -112,7 +125,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         // checks (preflights carry no credentials).
         .layer(cors)
         .layer(DefaultBodyLimit::max(config.max_body_bytes))
-        .with_state(db);
+        .with_state(auth_state);
 
     let listener = tokio::net::TcpListener::bind(config.addr).await?;
     tracing::info!("listening on http://{}", config.addr);

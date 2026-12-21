@@ -48,6 +48,9 @@ VITE_API_URL=http://localhost:8081  # where the frontend finds the API
 
 DEFAULT_ADMIN_LOGIN=admin           # seeded at startup if this user is missing
 DEFAULT_ADMIN_PASSWORD=choose-one   # stored only as an Argon2id hash
+JWT_SECRET=at-least-32-characters   # signs the session tokens
+JWT_TTL_SECS=3600                  # token/cookie lifetime
+COOKIE_SECURE=false                # true whenever served over HTTPS
 ENABLE_DOCS=true                   # serve /docs and /api-docs (default false)
 CORS_ALLOWED_ORIGIN=http://localhost:5173
 ALLOWED_HOSTS=localhost,127.0.0.1,::1
@@ -84,11 +87,20 @@ bun run docker  # generates proto bindings on the host, then docker compose up -
 
 ## REST API
 
-**Every endpoint requires HTTP Basic authentication** (including `/docs`). The
-single admin account is seeded at startup from `DEFAULT_ADMIN_LOGIN` /
+**Every endpoint requires authentication** (including `/docs`), via any of:
+
+- **HTTP Basic** — `curl -u admin:your-password http://localhost:8081/record`
+- **Bearer JWT** — `Authorization: Bearer <token>`
+- **Session cookie** — the JWT set as an HttpOnly cookie by `POST /auth/login`
+
+The single admin account is seeded at startup from `DEFAULT_ADMIN_LOGIN` /
 `DEFAULT_ADMIN_PASSWORD` when no user with that login exists; the password is
-stored as a salted Argon2id hash and there is no user management API. For
-example: `curl -u admin:your-password http://localhost:8081/record`.
+stored as a salted Argon2id hash and there is no user management API.
+
+`POST /auth/login` takes a `LoginRequest` (`login`, `password`), returns a
+`LoginResponse` (`token`, `expiresAt`) and sets the session cookie;
+`POST /auth/logout` clears it. Tokens are HS256 JWTs signed with `JWT_SECRET`
+and expire after `JWT_TTL_SECS` (default one hour).
 
 All request and response bodies are **protobuf** messages (content type
 `application/x-protobuf`) defined in `proto/record.proto`. Request bodies can
@@ -125,6 +137,8 @@ message RecordMinified {
 | `PUT`    | `/record/{id}` | `Record`        | `Record` (full replacement)  |
 | `PATCH`  | `/record/{id}` | `RecordPatch`   | `Record` (fields updated)    |
 | `DELETE` | `/record/{id}` | –               | `DeleteRecordResponse`       |
+| `POST`   | `/auth/login`  | `LoginRequest`  | `LoginResponse` + session cookie |
+| `POST`   | `/auth/logout` | –               | `204`, clears the session cookie |
 
 `GET /record` takes `page` (1-based, default `1`, max `10000`) and `page_size`
 (`1..=100`, default `20`) as query-string parameters. `name` is limited to 200
@@ -142,10 +156,17 @@ logged server-side and returned as a generic message.
   Failed logins are throttled per client address (`AUTH_FAILURE_LIMIT`, default
   10 per `AUTH_FAILURE_WINDOW_SECS`, default 300) and every request is rate
   limited (`RATE_LIMIT_PER_MINUTE`, default 120).
+- Session JWTs are HS256-signed with `JWT_SECRET` (required, at least 32
+  characters), validated for issuer and expiry, and carried in an HttpOnly,
+  `SameSite=Strict` cookie (`Secure` unless `COOKIE_SECURE=false`). Cookie auth
+  assumes the frontend and API are on the same site; API clients should use
+  the Bearer token or Basic auth instead. There is no revocation list:
+  tokens stay valid until they expire, and rotating `JWT_SECRET` invalidates
+  all of them.
 - CORS only allows `CORS_ALLOWED_ORIGIN`, and the `Host` header must match
   `ALLOWED_HOSTS` (default loopback names) to block DNS rebinding.
-- HTTP Basic sends the password with every request: terminate TLS in front of
-  the API before exposing it beyond localhost.
+- Basic auth and JWTs are bearer credentials: terminate TLS in front of the
+  API before exposing it beyond localhost.
 - SeaORM parameterizes all queries; there is no string-built SQL in the
   application code.
 - The schema is bootstrapped at startup from the entities
@@ -209,9 +230,10 @@ SKIP_CHECKS=1 git commit ...
 - `src/stores/records.ts` — Pinia store holding the records, loading/mutating
   them through the API and surfacing `loading` / `error` state
 
-> The API now requires HTTP Basic credentials, and the frontend has no login
-> screen yet: browser calls get `401` until an `Authorization` header (or a
-> login flow) is added.
+> The API requires authentication and the frontend has no login screen yet:
+> the client already sends cookies (`credentials: 'include'`), so once a login
+> screen calls `POST /auth/login` the session cookie will authenticate browser
+> requests. Until then browser calls get `401`.
 
 ## Tests
 

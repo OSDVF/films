@@ -63,6 +63,8 @@ export async function request<T>(
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     headers,
+    // Send the HttpOnly session cookie set by POST /auth/login.
+    credentials: 'include',
     // lib.dom types `BodyInit` as `ArrayBufferView<ArrayBuffer>`; protobuf
     // writers hand back plain `Uint8Array`s which are safe to send as-is.
     body: options.body as BodyInit | undefined,
