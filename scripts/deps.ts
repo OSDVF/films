@@ -64,6 +64,31 @@ if (!task || !['audit', 'outdated', 'update'].includes(task)) {
   process.exit(2)
 }
 
+/**
+ * Git exports its repository layout to hooks (`GIT_DIR`, `GIT_INDEX_FILE`,
+ * ...). Tools that shell out to git must not inherit it: `cargo audit` fetches
+ * the advisory database with libgit2 and would otherwise try to lock this
+ * project's index while a commit is in progress.
+ */
+function sanitizedEnv(): NodeJS.ProcessEnv {
+  const env = { ...process.env }
+  for (const key of [
+    'GIT_DIR',
+    'GIT_WORK_TREE',
+    'GIT_INDEX_FILE',
+    'GIT_OBJECT_DIRECTORY',
+    'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_COMMON_DIR',
+    'GIT_NAMESPACE',
+    'GIT_PREFIX',
+  ]) {
+    delete env[key]
+  }
+  return env
+}
+
+const env = sanitizedEnv()
+
 let failed = false
 for (const step of stepsFor(task)) {
   if (Bun.which(step.cmd[0]) === null) {
@@ -90,6 +115,7 @@ for (const step of stepsFor(task)) {
   const result = Bun.spawnSync({
     cmd: step.cmd,
     cwd: step.cwd,
+    env,
     stdin: 'inherit',
     stdout: 'inherit',
     stderr: 'inherit',

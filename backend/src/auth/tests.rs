@@ -77,7 +77,7 @@ fn rejects_expired_and_foreign_tokens() {
         "a-secret-that-is-long-enough-for-tests",
         Duration::from_secs(60),
     );
-    let key = EncodingKey::from_secret(&jwt.secret);
+    let key = EncodingKey::from_secret(&jwt.secret).unwrap();
 
     let expired = Claims {
         sub: "admin".to_owned(),

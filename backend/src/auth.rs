@@ -13,7 +13,7 @@ use std::{net::IpAddr, sync::Arc, time::Duration};
 
 use argon2::{
     Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
-    password_hash::{SaltString, rand_core::OsRng},
+    password_hash::{Error as PasswordHashError, try_generate_salt},
 };
 use axum::{
     extract::{Request, State},
@@ -78,10 +78,10 @@ struct Claims {
 // --- passwords ---------------------------------------------------------------
 
 /// Hash a password with Argon2id and a fresh random salt.
-pub fn hash_password(password: &str) -> Result<String, argon2::password_hash::Error> {
-    let salt = SaltString::generate(&mut OsRng);
+pub fn hash_password(password: &str) -> Result<String, PasswordHashError> {
+    let salt = try_generate_salt().map_err(|_| PasswordHashError::RngFailure)?;
     Ok(Argon2::default()
-        .hash_password(password.as_bytes(), &salt)?
+        .hash_password_with_salt(password.as_bytes(), &salt)?
         .to_string())
 }
 
@@ -189,7 +189,8 @@ pub fn issue_token(jwt: &JwtConfig, login: &str) -> Result<(String, i64), AppErr
         exp,
     };
 
-    let key = EncodingKey::from_secret(&jwt.secret);
+    let key = EncodingKey::from_secret(&jwt.secret)
+        .map_err(|err| AppError::Internal(format!("could not build token key: {err}")))?;
     let token = encode(&Header::new(Algorithm::HS256), &claims, &key)
         .map_err(|err| AppError::Internal(format!("could not issue token: {err}")))?;
 
@@ -204,7 +205,7 @@ pub fn verify_token(jwt: &JwtConfig, token: &str) -> Option<String> {
     // No clock-skew allowance: an expired token is expired.
     validation.leeway = 0;
 
-    let key = DecodingKey::from_secret(&jwt.secret);
+    let key = DecodingKey::from_secret(&jwt.secret).ok()?;
     let data = decode::<Claims>(token, &key, &validation).ok()?;
 
     (!data.claims.sub.is_empty()).then_some(data.claims.sub)

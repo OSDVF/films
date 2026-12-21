@@ -4,12 +4,12 @@ version = "0.0.0"
 edition = "2024"
 
 [dependencies]
-argon2 = { version = "0.5", features = ["std"] }
+argon2 = "0.6"
 axum = "0.8.9"
-base64 = "0.22"
+base64 = "0.23"
 chrono = "0.4.46"
 cookie = "0.18"
-jsonwebtoken = { version = "11", features = ["rust_crypto"] }
+jsonwebtoken = { version = "12", features = ["rust_crypto"] }
 pbjson = "0.9"
 pbjson-types = "0.9"
 prost = "0.14.6"

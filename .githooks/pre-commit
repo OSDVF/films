@@ -15,13 +15,7 @@ fi
 echo "pre-commit: running checks (bun run check)"
 bun run check
 
-# Dependency advisories are enforced when the tool is available; install it
-# with `cargo install cargo-audit` (or run `bun run audit`).
-if command -v cargo-audit >/dev/null 2>&1; then
-  echo "pre-commit: running cargo audit"
-  (cd backend && cargo audit)
-else
-  echo "pre-commit: cargo-audit not installed, skipping dependency audit"
-fi
+echo "pre-commit: running dependency audit (bun run audit)"
+bun run audit
 
 echo "pre-commit: OK"
