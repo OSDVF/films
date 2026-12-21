@@ -2,14 +2,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")?;
     let out_dir = std::env::var("OUT_DIR")?;
     let proto_dir = format!("{manifest_dir}/../proto");
-    let protos = [
-        format!("{proto_dir}/record.proto"),
-        format!("{proto_dir}/login.proto"),
-    ];
+    // Every .proto in proto/ is part of the schema; new files are picked up
+    // automatically (the vendored google/protobuf files live in a subfolder).
+    let mut protos: Vec<_> = std::fs::read_dir(&proto_dir)?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "proto"))
+        .collect();
+    protos.sort();
+    if protos.is_empty() {
+        return Err(format!("no .proto files found in {proto_dir}").into());
+    }
     let descriptor_path = format!("{out_dir}/films_descriptor.bin");
 
     for proto in &protos {
-        println!("cargo::rerun-if-changed={proto}");
+        println!("cargo::rerun-if-changed={}", proto.display());
     }
     println!("cargo::rerun-if-changed={proto_dir}");
 

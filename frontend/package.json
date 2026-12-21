@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "gen:proto": "protoc -I../proto --plugin=protoc-gen-ts_proto=./node_modules/.bin/protoc-gen-ts_proto --ts_proto_out=src/gen --ts_proto_opt=useDate=date,forceLong=number,outputServices=none,env=browser,esModuleInterop=true ../proto/record.proto ../proto/login.proto",
+    "gen:proto": "cd .. && buf generate",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
     "test:unit": "vitest",

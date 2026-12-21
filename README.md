@@ -15,7 +15,8 @@ docker-compose.yml        db + backend + frontend
 
 - [bun](https://bun.sh) — scripts, frontend and codegen driver
 - Rust toolchain — host-side backend
-- `protoc` — protobuf compiler used by the frontend codegen
+- `protoc` — protobuf compiler used by the backend build (`backend/build.rs`)
+- `buf` — proto lint/format and the frontend codegen (`buf generate`)
 - Docker + Docker Compose — the PostgreSQL container (always) and the full
   docker stack
 
@@ -187,13 +188,14 @@ prost-generated types, so it tracks the code and `proto/record.proto`.
 ## Codegen
 
 - **Backend**: `backend/build.rs` runs `prost-build` (and `pbjson-build` for
-  the JSON serde impls) on `proto/record.proto`; the bindings are emitted into
-  `OUT_DIR` and included from `backend/src/proto.rs`. Triggered by any
+  the JSON serde impls) on every `.proto` in `proto/`; the bindings are emitted
+  into `OUT_DIR` and included from `backend/src/proto.rs`. Triggered by any
   `cargo build` (`bun run gen:backend`).
-- **Frontend**: `bun run gen:frontend` invokes `protoc` with the
-  `protoc-gen-ts_proto` plugin (ts-proto) and writes `frontend/src/gen/record.ts`.
+- **Frontend**: `bun run gen:frontend` runs `buf generate` (see
+  `buf.gen.yaml`), which invokes the `protoc-gen-ts_proto` plugin (ts-proto)
+  for every `.proto` in the module and writes `frontend/src/gen/*.ts`.
 
-After changing `proto/record.proto`, run `bun run gen` once — both `dev` and
+After changing a `.proto`, run `bun run gen` once — both `dev` and
 `docker` do this for you.
 
 ## Checks & pre-commit hook
