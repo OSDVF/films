@@ -26,11 +26,16 @@ FROM debian:bookworm-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 COPY --from=builder /tmp/films-backend /usr/local/bin/films-backend
 
 ENV ADDR=0.0.0.0:8080
 EXPOSE 8080
+
+# Never run the API as root.
+USER app
 
 CMD ["films-backend"]

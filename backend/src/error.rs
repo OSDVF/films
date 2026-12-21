@@ -1,5 +1,5 @@
 use axum::{
-    http::StatusCode,
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use sea_orm::DbErr;
@@ -12,7 +12,11 @@ use crate::proto::ErrorResponse;
 #[derive(Debug)]
 pub enum AppError {
     BadRequest(String),
+    Unauthorized,
+    Forbidden(String),
     NotFound(String),
+    UnsupportedMediaType(String),
+    TooManyRequests { retry_after_secs: u64 },
     Database(DbErr),
 }
 
@@ -20,7 +24,16 @@ impl std::fmt::Display for AppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AppError::BadRequest(msg) => write!(f, "{msg}"),
+            AppError::Unauthorized => write!(f, "authentication required"),
+            AppError::Forbidden(msg) => write!(f, "{msg}"),
             AppError::NotFound(msg) => write!(f, "{msg}"),
+            AppError::UnsupportedMediaType(msg) => write!(f, "{msg}"),
+            AppError::TooManyRequests {
+                retry_after_secs, ..
+            } => write!(
+                f,
+                "too many requests, retry after {retry_after_secs} seconds"
+            ),
             AppError::Database(err) => write!(f, "database error: {err}"),
         }
     }
@@ -38,7 +51,11 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AppError::Unauthorized => StatusCode::UNAUTHORIZED,
+            AppError::Forbidden(_) => StatusCode::FORBIDDEN,
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
+            AppError::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            AppError::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -47,14 +64,34 @@ impl AppError {
 impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let status = self.status();
-        if status == StatusCode::INTERNAL_SERVER_ERROR {
+        let is_database_error = matches!(&self, AppError::Database(_));
+
+        // Internal failures are logged in full server-side but never sent to
+        // the client: database errors can carry SQL fragments, constraint and
+        // column names, and row values.
+        let message = if is_database_error {
             tracing::error!(error = %self, "request failed");
+            "internal server error".to_owned()
+        } else {
+            self.to_string()
+        };
+
+        let mut response = api_response(status, ErrorResponse { message });
+
+        if matches!(&self, AppError::Unauthorized) {
+            response.headers_mut().insert(
+                header::WWW_AUTHENTICATE,
+                HeaderValue::from_static("Basic realm=\"films\", charset=\"UTF-8\""),
+            );
         }
-        api_response(
-            status,
-            ErrorResponse {
-                message: self.to_string(),
-            },
-        )
+        if let AppError::TooManyRequests {
+            retry_after_secs, ..
+        } = &self
+            && let Ok(value) = HeaderValue::from_str(&retry_after_secs.to_string())
+        {
+            response.headers_mut().insert(header::RETRY_AFTER, value);
+        }
+
+        response
     }
 }

@@ -35,17 +35,25 @@ always up to date before anything starts.
 
 ## Ports (`.env`)
 
-Both docker compose and `bun run dev` read the root `.env` file:
+Both docker compose and `bun run dev` read the root `.env` file (`.env.example`
+documents every variable; `.env` itself is gitignored):
 
 ```sh
 DB_PORT=5433        # host port of the PostgreSQL container (default 5432)
 API_PORT=8081       # host port of the backend (default 8080)
+FE_PORT=5173        # host port of the Vite dev server
 DATABASE_URL=postgres://films:films@localhost:5433/films   # host-mode backend DSN
 ADDR=127.0.0.1:8081 # host-mode backend bind address
 VITE_API_URL=http://localhost:8081  # where the frontend finds the API
+
+DEFAULT_ADMIN_LOGIN=admin           # seeded at startup if this user is missing
+DEFAULT_ADMIN_PASSWORD=choose-one   # stored only as an Argon2id hash
+ENABLE_DOCS=true                   # serve /docs and /api-docs (default false)
+CORS_ALLOWED_ORIGIN=http://localhost:5173
+ALLOWED_HOSTS=localhost,127.0.0.1,::1
 ```
 
-The non-default values exist because this machine already runs another stack
+The non-default ports exist because this machine already runs another stack
 on `5432`/`8080`; delete the file (or edit it) to fall back to the defaults.
 
 ## Development on the host
@@ -57,9 +65,9 @@ bun run dev     # generates proto bindings, then runs:
                 #   frontend -> http://localhost:5173   (vite)
 ```
 
-The backend connects to the `DATABASE_URL` from `.env`
-(`postgres://films:films@localhost:5433/films` by default) and binds `ADDR`
-(`127.0.0.1:8080` by default).
+The backend requires `DATABASE_URL` (loaded from `.env` by `bun run dev`) and
+binds `ADDR` (`127.0.0.1:8080` by default). The schema is created if missing
+and the admin seeding run at startup.
 
 ## Everything in Docker
 
@@ -76,13 +84,20 @@ bun run docker  # generates proto bindings on the host, then docker compose up -
 
 ## REST API
 
+**Every endpoint requires HTTP Basic authentication** (including `/docs`). The
+single admin account is seeded at startup from `DEFAULT_ADMIN_LOGIN` /
+`DEFAULT_ADMIN_PASSWORD` when no user with that login exists; the password is
+stored as a salted Argon2id hash and there is no user management API. For
+example: `curl -u admin:your-password http://localhost:8081/record`.
+
 All request and response bodies are **protobuf** messages (content type
 `application/x-protobuf`) defined in `proto/record.proto`. Request bodies can
 also be sent as **JSON** (`Content-Type: application/json`) following the
 proto3 JSON mapping (e.g. `date` as an RFC 3339 string, `int64` fields as JSON
 strings, and fields equal to their default value — such as `rating` 0 —
-omitted entirely). Responses are protobuf by default, or JSON when the request
-sends `Accept: application/json`.
+omitted entirely). Any other content type is rejected with `415`. Responses
+are protobuf by default, or JSON when the request sends
+`Accept: application/json`.
 
 ```proto
 message Record {
@@ -111,18 +126,40 @@ message RecordMinified {
 | `PATCH`  | `/record/{id}` | `RecordPatch`   | `Record` (fields updated)    |
 | `DELETE` | `/record/{id}` | –               | `DeleteRecordResponse`       |
 
-`GET /record` takes `page` (1-based, default `1`) and `page_size` (`1..=100`,
-default `20`) as query-string parameters.
+`GET /record` takes `page` (1-based, default `1`, max `10000`) and `page_size`
+(`1..=100`, default `20`) as query-string parameters. `name` is limited to 200
+characters, `description` to 10000, and request bodies to 1 MiB.
 
 Failures return the matching HTTP status with an `ErrorResponse` protobuf body
-(`400` invalid payload/rating outside 0–5, `404` unknown id, `500` database
-error).
+(`400` invalid payload/rating outside 0–5, `401` missing or invalid
+credentials, `403` disallowed `Host`, `404` unknown id, `415` unsupported
+content type, `429` rate limited, `500` database error). Database errors are
+logged server-side and returned as a generic message.
+
+### Security notes
+
+- Credentials are checked against the Argon2id hash in the `users` table.
+  Failed logins are throttled per client address (`AUTH_FAILURE_LIMIT`, default
+  10 per `AUTH_FAILURE_WINDOW_SECS`, default 300) and every request is rate
+  limited (`RATE_LIMIT_PER_MINUTE`, default 120).
+- CORS only allows `CORS_ALLOWED_ORIGIN`, and the `Host` header must match
+  `ALLOWED_HOSTS` (default loopback names) to block DNS rebinding.
+- HTTP Basic sends the password with every request: terminate TLS in front of
+  the API before exposing it beyond localhost.
+- SeaORM parameterizes all queries; there is no string-built SQL in the
+  application code.
+- The schema is bootstrapped at startup from the entities
+  (`backend/src/schema.rs`), plus explicit defaults, indexes and CHECK
+  constraints that entities cannot express. There is no migration tracking
+  yet: the database is assumed to be clean while the architecture evolves.
+  DB-level constraints back up the API-side validation.
+- `/docs` is only mounted when `ENABLE_DOCS=true`.
 
 ### API reference
 
-An interactive **Swagger UI** for these endpoints is served by backend at `/docs`, with
-the raw OpenAPI document at `/api-docs/openapi.json`. It is generated by
-`utoipa` from the `#[utoipa::path]` annotations on the handlers in
+An interactive **Swagger UI** for these endpoints is served by backend at `/docs` (when
+`ENABLE_DOCS=true`), with the raw OpenAPI document at `/api-docs/openapi.json`. It is
+generated by `utoipa` from the `#[utoipa::path]` annotations on the handlers in
 `backend/src/api.rs` plus the schema stamps `backend/build.rs` applies to the
 prost-generated types, so it tracks the code and `proto/record.proto`.
 
@@ -171,6 +208,10 @@ SKIP_CHECKS=1 git commit ...
 - `src/api/records.ts` — typed CRUD calls for `/record`
 - `src/stores/records.ts` — Pinia store holding the records, loading/mutating
   them through the API and surfacing `loading` / `error` state
+
+> The API now requires HTTP Basic credentials, and the frontend has no login
+> screen yet: browser calls get `401` until an `Authorization` header (or a
+> login flow) is added.
 
 ## Tests
 

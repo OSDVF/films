@@ -1,8 +1,4 @@
-use axum::{
-    extract::{Path, Query, State},
-    http::StatusCode,
-    response::Response,
-};
+use axum::{extract::State, http::StatusCode, response::Response};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait,
     QueryFilter, QueryOrder, Set,
@@ -12,30 +8,35 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
-    consts::{DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE},
+    consts::{DEFAULT_PAGE_SIZE, MAX_PAGE, MAX_PAGE_SIZE},
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::AppError,
     format::api_response,
     openapi,
-    payload::Payload,
+    payload::{ApiPath, ApiQuery, Payload},
     proto::{
         DeleteRecordResponse, ErrorResponse, ListRecordsResponse, Record, RecordMinified,
         RecordPatch,
     },
     util::{
-        records::{validate_name, validate_rating},
+        records::{validate_description, validate_name, validate_rating},
         time::timestamp_to_chrono,
     },
 };
 
-/// `/record` routes plus the API reference page: Swagger UI at `/docs`,
-/// backed by the OpenAPI document at `/api-docs/openapi.json`.
+/// `/record` routes plus, when `enable_docs` is set, the API reference page:
+/// Swagger UI at `/docs`, backed by the OpenAPI document at
+/// `/api-docs/openapi.json`.
 ///
 /// The router is generic over the database connection; `main` binds the
 /// actual `DatabaseConnection` with `Router::with_state`.
-pub fn router() -> axum::Router<DatabaseConnection> {
+pub fn router(enable_docs: bool) -> axum::Router<DatabaseConnection> {
     let (router, api) = router_and_spec();
-    router.merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", api))
+    if enable_docs {
+        router.merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", api))
+    } else {
+        router
+    }
 }
 
 /// The axum routes and the OpenAPI document assembled from the
@@ -75,13 +76,18 @@ struct ListParams {
 )]
 async fn list(
     State(db): State<DatabaseConnection>,
-    Query(params): Query<ListParams>,
+    ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Response, AppError> {
     let page = params.page.unwrap_or(1);
     let page_size = params.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
 
     if page == 0 {
         return Err(AppError::BadRequest("page must be >= 1".into()));
+    }
+    if page > MAX_PAGE {
+        return Err(AppError::BadRequest(format!(
+            "page must be at most {MAX_PAGE}, got {page}"
+        )));
     }
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
         return Err(AppError::BadRequest(format!(
@@ -91,6 +97,9 @@ async fn list(
 
     let paginator = Records::find()
         .order_by_desc(Column::Date)
+        // `date` alone is not unique; without a tiebreaker rows could drift
+        // between pages.
+        .order_by_desc(Column::Id)
         .paginate(&db, page_size);
 
     let total = paginator.num_items().await?;
@@ -106,7 +115,8 @@ async fn list(
         StatusCode::OK,
         ListRecordsResponse {
             records,
-            total: total as i64,
+            total: i64::try_from(total).unwrap_or(i64::MAX),
+            // Both are bounded by MAX_PAGE / MAX_PAGE_SIZE.
             page: page as i64,
             page_size: page_size as i64,
         },
@@ -124,7 +134,7 @@ async fn list(
     )
 )]
 async fn get_one(
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
     State(db): State<DatabaseConnection>,
 ) -> Result<Response, AppError> {
     let model = fetch_record(&db, id).await?;
@@ -168,7 +178,7 @@ async fn create(
     )
 )]
 async fn update(
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
     State(db): State<DatabaseConnection>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
@@ -204,7 +214,7 @@ async fn update(
     )
 )]
 async fn partial_update(
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
     State(db): State<DatabaseConnection>,
     Payload(patch): Payload<RecordPatch>,
 ) -> Result<Response, AppError> {
@@ -244,7 +254,7 @@ async fn partial_update(
     )
 )]
 async fn remove(
-    Path(id): Path<i64>,
+    ApiPath(id): ApiPath<i64>,
     State(db): State<DatabaseConnection>,
 ) -> Result<Response, AppError> {
     let deleted = Records::delete_by_id(id).exec(&db).await?.rows_affected > 0;
@@ -292,7 +302,7 @@ fn apply_patch(active: &mut ActiveModel, patch: RecordPatch) -> Result<(), AppEr
         active.rating = Set(validate_rating(rating)?);
     }
     if let Some(description) = patch.description {
-        active.description = Set(description);
+        active.description = Set(validate_description(description)?);
     }
     Ok(())
 }

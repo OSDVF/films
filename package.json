@@ -15,6 +15,7 @@
     "check:proto": "buf lint && buf format --diff --exit-code proto",
     "check:backend": "cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings",
     "check:frontend": "cd frontend && bun run lint && bun run type-check",
+    "audit": "cd backend && cargo audit",
     "check": "bun run check:proto && bun run check:backend && bun run check:frontend"
   },
   "devDependencies": {

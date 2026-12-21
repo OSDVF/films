@@ -11,7 +11,9 @@ pub struct Model {
     pub name: String,
     pub date: DateTimeUtc,
     pub rating: i32,
+    #[sea_orm(default_value = "")]
     pub description: String,
+    #[sea_orm(default_expr = "Expr::current_timestamp()")]
     pub created_at: DateTimeUtc,
 }
 

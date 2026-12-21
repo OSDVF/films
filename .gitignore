@@ -2,3 +2,5 @@
 # carry their own .gitignore files.
 node_modules/
 .env*
+# The example documents the variables but holds no secrets.
+!.env.example
