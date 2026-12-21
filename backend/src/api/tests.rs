@@ -16,6 +16,7 @@ fn openapi_documents_record_api() {
         ("/record/{id}", "put"),
         ("/record/{id}", "patch"),
         ("/record/{id}", "delete"),
+        ("/statistics", "get"),
         ("/auth/login", "post"),
         ("/auth/logout", "post"),
     ] {

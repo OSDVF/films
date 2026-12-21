@@ -25,6 +25,11 @@ pub const MAX_PAGE_SIZE: u64 = 100;
 /// `page_size * page` offset arithmetic inside the paginator).
 pub const MAX_PAGE: u64 = 10_000;
 
+// --- statistics -------------------------------------------------------------
+
+/// Maximum width of the statistics month range, inclusive.
+pub const MAX_STATISTICS_MONTHS: i64 = 12;
+
 // --- record fields ----------------------------------------------------------
 
 /// Upper bound for `Record.name`, in characters.

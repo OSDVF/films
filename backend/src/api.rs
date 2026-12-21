@@ -5,9 +5,10 @@ use axum::{
     http::{HeaderValue, StatusCode, header::SET_COOKIE},
     response::{IntoResponse, Response},
 };
+use chrono::{DateTime, Utc};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, Set,
+    QueryFilter, QueryOrder, QuerySelect, Set,
 };
 use serde::Deserialize;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -15,7 +16,10 @@ use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
     auth::{self, AuthState},
-    consts::{DEFAULT_PAGE_SIZE, MAX_LOGIN_LEN, MAX_PAGE, MAX_PAGE_SIZE, MAX_PASSWORD_LEN},
+    consts::{
+        DEFAULT_PAGE_SIZE, MAX_LOGIN_LEN, MAX_PAGE, MAX_PAGE_SIZE, MAX_PASSWORD_LEN,
+        MAX_STATISTICS_MONTHS,
+    },
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::AppError,
     format::api_response,
@@ -23,10 +27,12 @@ use crate::{
     payload::{ApiPath, ApiQuery, Payload},
     proto::{
         DeleteRecordResponse, ErrorResponse, ListRecordsResponse, LoginRequest, LoginResponse,
-        Record, RecordMinified, RecordPatch,
+        Record, RecordMinified, RecordPatch, StatisticsResponse,
     },
     util::{
+        month::YearMonth,
         records::{validate_description, validate_name, validate_rating},
+        statistics::monthly_statistics,
         time::timestamp_to_chrono,
     },
 };
@@ -53,6 +59,7 @@ fn router_and_spec() -> (axum::Router<AuthState>, utoipa::openapi::OpenApi) {
         .routes(routes!(login))
         .routes(routes!(logout))
         .routes(routes!(list, create))
+        .routes(routes!(statistics))
         .routes(routes!(get_one, update, partial_update, remove))
         .split_for_parts()
 }
@@ -126,21 +133,24 @@ struct ListParams {
     page: Option<u64>,
     /// Records per page, 1..=100 (default 20).
     page_size: Option<u64>,
+    /// Only records watched in this month (`YYYY-MM`, UTC).
+    month: Option<String>,
 }
 
 /// List records, newest first.
 ///
-/// Pagination comes from the query string.
+/// Pagination and an optional month filter come from the query string.
 #[utoipa::path(
     get,
     path = "/record",
     params(
         ("page" = Option<u64>, Query, description = "1-based page number (default 1)."),
-        ("page_size" = Option<u64>, Query, description = "Records per page, 1..=100 (default 20).")
+        ("page_size" = Option<u64>, Query, description = "Records per page, 1..=100 (default 20)."),
+        ("month" = Option<String>, Query, description = "Only records watched in this month (`YYYY-MM`, UTC).")
     ),
     responses(
         (status = 200, description = "The requested page of records.", body = ListRecordsResponse),
-        (status = 400, description = "Invalid `page` or `page_size`.", body = ErrorResponse)
+        (status = 400, description = "Invalid `page`, `page_size` or `month`.", body = ErrorResponse)
     )
 )]
 async fn list(
@@ -164,7 +174,15 @@ async fn list(
         )));
     }
 
-    let paginator = Records::find()
+    let mut query = Records::find();
+    if let Some(month) = &params.month {
+        let month: YearMonth = month.parse()?;
+        query = query
+            .filter(Column::Date.gte(month.start()))
+            .filter(Column::Date.lt(month.end_exclusive()));
+    }
+
+    let paginator = query
         .order_by_desc(Column::Date)
         // `date` alone is not unique; without a tiebreaker rows could drift
         // between pages.
@@ -189,6 +207,69 @@ async fn list(
             page: page as i64,
             page_size: page_size as i64,
         },
+    ))
+}
+
+/// Query-string parameters of GET /statistics.
+#[derive(Debug, Deserialize)]
+struct StatisticsParams {
+    /// First month of the range (`YYYY-MM`, inclusive).
+    from: String,
+    /// Last month of the range (`YYYY-MM`, inclusive).
+    to: String,
+}
+
+/// Rating aggregates per month, for charting.
+///
+/// The range is inclusive and may span at most 12 months; months without
+/// records are returned zero-filled, oldest first.
+#[utoipa::path(
+    get,
+    path = "/statistics",
+    params(
+        ("from" = String, Query, description = "First month of the range (`YYYY-MM`, inclusive)."),
+        ("to" = String, Query, description = "Last month of the range (`YYYY-MM`, inclusive); at most 12 months after `from`.")
+    ),
+    responses(
+        (status = 200, description = "Aggregates per month, oldest first.", body = StatisticsResponse),
+        (status = 400, description = "Invalid or too wide month range.", body = ErrorResponse)
+    )
+)]
+async fn statistics(
+    State(state): State<AuthState>,
+    ApiQuery(params): ApiQuery<StatisticsParams>,
+) -> Result<Response, AppError> {
+    let from: YearMonth = params.from.parse()?;
+    let to: YearMonth = params.to.parse()?;
+
+    if to < from {
+        return Err(AppError::BadRequest(
+            "`to` must not be before `from`".into(),
+        ));
+    }
+    let months = from.inclusive_months_to(to);
+    if months > MAX_STATISTICS_MONTHS {
+        return Err(AppError::BadRequest(format!(
+            "the range must span at most {MAX_STATISTICS_MONTHS} months, got {months}"
+        )));
+    }
+
+    // Only the two aggregated columns are fetched, for at most 12 months;
+    // the grouping itself is done in Rust so the month boundaries are
+    // unambiguously UTC regardless of the database session time zone.
+    let rows: Vec<(DateTime<Utc>, i32)> = Records::find()
+        .select_only()
+        .column(Column::Date)
+        .column(Column::Rating)
+        .filter(Column::Date.gte(from.start()))
+        .filter(Column::Date.lt(to.end_exclusive()))
+        .into_tuple()
+        .all(&state.db)
+        .await?;
+
+    Ok(api_response(
+        StatusCode::OK,
+        monthly_statistics(from, to, rows),
     ))
 }
 

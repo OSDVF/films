@@ -23,15 +23,21 @@ docker-compose.yml        db + backend + frontend
 
 | script            | what it does                                                            |
 | ----------------- | ----------------------------------------------------------------------- |
-| `bun run gen`     | regenerate protobuf bindings for backend (`cargo build`) and frontend   |
-| `bun run gen:backend`  | build the backend, which runs `prost-build` over `proto/record.proto` |
+| `bun run gen`     | regenerate protobuf bindings for backend (`cargo build`) and frontend (`buf generate`) |
+| `bun run gen:backend`  | build the backend, which compiles every `.proto` in `proto/`       |
 | `bun run gen:frontend` | generate TypeScript bindings into `frontend/src/gen`                |
 | `bun run infra`   | start **only** the `db` Docker service (PostgreSQL)                     |
 | `bun run dev`     | `gen`, then run backend + frontend **on the host**                      |
 | `bun run docker`  | `gen`, then run the whole stack inside Docker (`up --build`)            |
+| `bun run check`   | proto lint/format, backend fmt + clippy, frontend lint + type-check     |
+| `bun run audit`   | vulnerability scan: `cargo audit` + `bun audit`                         |
+| `bun run outdated`| available updates: `cargo outdated` + `bun outdated`                    |
+| `bun run update`  | update lockfiles within declared ranges: `cargo update` + `bun update`  |
 
 The `dev` and `docker` scripts depend on `gen`, so the generated bindings are
-always up to date before anything starts.
+always up to date before anything starts. `audit`/`outdated` use
+`cargo-audit`/`cargo-outdated`; the script prints the `cargo install` command
+when either is missing.
 
 ## Ports (`.env`)
 
@@ -137,12 +143,19 @@ message RecordMinified {
 | `PUT`    | `/record/{id}` | `Record`        | `Record` (full replacement)  |
 | `PATCH`  | `/record/{id}` | `RecordPatch`   | `Record` (fields updated)    |
 | `DELETE` | `/record/{id}` | –               | `DeleteRecordResponse`       |
+| `GET`    | `/statistics`  | –               | `StatisticsResponse` (per-month rating histogram, total and average) |
 | `POST`   | `/auth/login`  | `LoginRequest`  | `LoginResponse` + session cookie |
 | `POST`   | `/auth/logout` | –               | `204`, clears the session cookie |
 
-`GET /record` takes `page` (1-based, default `1`, max `10000`) and `page_size`
-(`1..=100`, default `20`) as query-string parameters. `name` is limited to 200
-characters, `description` to 10000, and request bodies to 1 MiB.
+`GET /record` takes `page` (1-based, default `1`, max `10000`), `page_size`
+(`1..=100`, default `20`) and an optional `month` (`YYYY-MM`, UTC) as
+query-string parameters. `name` is limited to 200 characters, `description` to
+10000, and request bodies to 1 MiB.
+
+`GET /statistics` takes `from` and `to` (`YYYY-MM`, both inclusive, at most 12
+months apart). Every month in the range is returned, oldest first, zero-filled
+when nothing was watched; each entry carries the rating histogram (index =
+rating 0..5), the number of films and the average rating.
 
 Failures return the matching HTTP status with an `ErrorResponse` protobuf body
 (`400` invalid payload/rating outside 0–5, `401` missing or invalid

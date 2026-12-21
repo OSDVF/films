@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package films;
+
+// Statistics messages: GET /statistics.
+
+// Aggregates for one month.
+message MonthlyStatistics {
+  // Month in `YYYY-MM` form (UTC).
+  string month = 1;
+  // Number of films watched in the month.
+  int64 total = 2;
+  // Number of films per rating: index i counts films rated i. Always 6
+  // entries, for ratings 0..5.
+  repeated int64 rating_histogram = 3;
+  // Mean rating of the month; 0 when no film was watched.
+  double average_rating = 4;
+}
+
+// GET /statistics
+message StatisticsResponse {
+  // One entry per month of the requested range, oldest first. Months without
+  // records are present with zeroes so charts stay continuous.
+  repeated MonthlyStatistics months = 1;
+  // Number of films in the whole range.
+  int64 total = 2;
+  // Mean rating over the whole range; 0 when no film was watched.
+  double average_rating = 3;
+}
