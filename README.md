@@ -15,7 +15,6 @@ docker-compose.yml        db + backend + frontend
 
 - [bun](https://bun.sh) — scripts, frontend and codegen driver
 - Rust toolchain — host-side backend
-- `protoc` — protobuf compiler used by the backend build (`backend/build.rs`)
 - `buf` — proto lint/format and the frontend codegen (`buf generate`)
 - Docker + Docker Compose — the PostgreSQL container (always) and the full
   docker stack

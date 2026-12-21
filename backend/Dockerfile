@@ -3,10 +3,6 @@
 # --- build the Rust backend (prost codegen for proto/ happens in build.rs) ---
 FROM rust:1.96-bookworm AS builder
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends protobuf-compiler \
-    && rm -rf /var/lib/apt/lists/*
-
 WORKDIR /build
 
 # proto/ sits next to backend/ so that build.rs can resolve ../proto.

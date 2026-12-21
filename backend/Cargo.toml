@@ -28,7 +28,9 @@ utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 
 [build-dependencies]
 pbjson-build = "0.9"
+prost = "0.14.6"
 prost-build = "0.14.6"
+protox = "0.10"
 
 # Lean production binary (this is what the Docker image ships).
 [profile.release]
