@@ -15,11 +15,8 @@ use utoipa_axum::{router::OpenApiRouter, routes};
 use utoipa_swagger_ui::SwaggerUi;
 
 use crate::{
-    auth::{self, AuthState},
-    consts::{
-        DEFAULT_PAGE_SIZE, MAX_LOGIN_LEN, MAX_PAGE, MAX_PAGE_SIZE, MAX_PASSWORD_LEN,
-        MAX_STATISTICS_MONTHS,
-    },
+    auth::{self, AppState},
+    consts::{DEFAULT_PAGE_SIZE, MAX_LOGIN_LEN, MAX_PAGE, MAX_PAGE_SIZE, MAX_PASSWORD_LEN},
     entity::records::{ActiveModel, Column, Entity as Records, Model as RecordModel},
     error::AppError,
     format::api_response,
@@ -42,8 +39,8 @@ use crate::{
 /// `/api-docs/openapi.json`.
 ///
 /// The router is generic over the application state; `main` binds the actual
-/// [`AuthState`] with `Router::with_state`.
-pub fn router(enable_docs: bool) -> axum::Router<AuthState> {
+/// [`AppState`] with `Router::with_state`.
+pub fn router(enable_docs: bool) -> axum::Router<AppState> {
     let (router, api) = router_and_spec();
     if enable_docs {
         router.merge(SwaggerUi::new("/docs").url("/api-docs/openapi.json", api))
@@ -54,7 +51,7 @@ pub fn router(enable_docs: bool) -> axum::Router<AuthState> {
 
 /// The axum routes and the OpenAPI document assembled from the
 /// `#[utoipa::path]` annotations below.
-fn router_and_spec() -> (axum::Router<AuthState>, utoipa::openapi::OpenApi) {
+fn router_and_spec() -> (axum::Router<AppState>, utoipa::openapi::OpenApi) {
     OpenApiRouter::with_openapi(openapi::document())
         .routes(routes!(login))
         .routes(routes!(logout))
@@ -82,7 +79,7 @@ fn router_and_spec() -> (axum::Router<AuthState>, utoipa::openapi::OpenApi) {
     )
 )]
 async fn login(
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Payload(request): Payload<LoginRequest>,
 ) -> Result<Response, AppError> {
@@ -115,7 +112,7 @@ async fn login(
     path = "/auth/logout",
     responses((status = 204, description = "Session cookie cleared."))
 )]
-async fn logout(State(state): State<AuthState>) -> Response {
+async fn logout(State(state): State<AppState>) -> Response {
     let mut response = StatusCode::NO_CONTENT.into_response();
     if let Ok(cookie) = HeaderValue::from_str(&auth::clear_session_cookie(state.jwt.cookie_secure))
     {
@@ -154,7 +151,7 @@ struct ListParams {
     )
 )]
 async fn list(
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
     ApiQuery(params): ApiQuery<ListParams>,
 ) -> Result<Response, AppError> {
     let page = params.page.unwrap_or(1);
@@ -236,7 +233,7 @@ struct StatisticsParams {
     )
 )]
 async fn statistics(
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
     ApiQuery(params): ApiQuery<StatisticsParams>,
 ) -> Result<Response, AppError> {
     let from: YearMonth = params.from.parse()?;
@@ -248,9 +245,10 @@ async fn statistics(
         ));
     }
     let months = from.inclusive_months_to(to);
-    if months > MAX_STATISTICS_MONTHS {
+    if months > state.max_statistics_months {
         return Err(AppError::BadRequest(format!(
-            "the range must span at most {MAX_STATISTICS_MONTHS} months, got {months}"
+            "the range must span at most {} months, got {months}",
+            state.max_statistics_months
         )));
     }
 
@@ -285,7 +283,7 @@ async fn statistics(
 )]
 async fn get_one(
     ApiPath(id): ApiPath<i64>,
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
 ) -> Result<Response, AppError> {
     let model = fetch_record(&state.db, id).await?;
     Ok(api_response(StatusCode::OK, Record::from(model)))
@@ -305,7 +303,7 @@ async fn get_one(
     )
 )]
 async fn create(
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
     let model = ActiveModel::try_from(payload)?.insert(&state.db).await?;
@@ -332,7 +330,7 @@ async fn create(
 )]
 async fn update(
     ApiPath(id): ApiPath<i64>,
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
     let expected = require_version(payload.version)?;
@@ -377,7 +375,7 @@ async fn update(
 )]
 async fn partial_update(
     ApiPath(id): ApiPath<i64>,
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
     Payload(patch): Payload<RecordPatch>,
 ) -> Result<Response, AppError> {
     if is_empty_patch(&patch) {
@@ -423,7 +421,7 @@ async fn partial_update(
 )]
 async fn remove(
     ApiPath(id): ApiPath<i64>,
-    State(state): State<AuthState>,
+    State(state): State<AppState>,
 ) -> Result<Response, AppError> {
     let deleted = Records::delete_by_id(id)
         .exec(&state.db)

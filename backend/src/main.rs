@@ -26,7 +26,7 @@ use tower_http::{cors::CorsLayer, set_header::SetResponseHeaderLayer, timeout::T
 use tracing_subscriber::EnvFilter;
 
 use crate::{
-    auth::{AuthState, JwtConfig},
+    auth::{AppState, JwtConfig},
     config::Config,
     ratelimit::RateLimiter,
 };
@@ -54,7 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Verified for unknown logins so a missing user costs the same as a wrong
     // password.
     let dummy_hash: Arc<str> = Arc::from(auth::hash_password("not-a-real-password")?);
-    let auth_state = AuthState {
+    let auth_state = AppState {
         db: db.clone(),
         failures: Arc::new(RateLimiter::new(
             config.auth_failure_limit,
@@ -67,6 +67,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             cookie_secure: config.cookie_secure,
         }),
         enable_basic_auth: config.enable_basic_auth,
+        max_statistics_months: config.max_statistics_months,
     };
     let request_limiter = Arc::new(RateLimiter::new(
         config.rate_limit_per_minute,

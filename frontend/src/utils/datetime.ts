@@ -33,6 +33,11 @@ export function monthsBetween(from: string, to: string): number {
   return (toYear - fromYear) * 12 + (toMonth - fromMonth)
 }
 
+/** `YYYY-MM` of a date (UTC). */
+export function monthOf(date: Date): string {
+  return date.toISOString().slice(0, 7)
+}
+
 /** Human label for a month, e.g. `January 2026`. */
 export function formatMonth(value: string): string {
   const year = Number(value.slice(0, 4))

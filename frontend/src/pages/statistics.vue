@@ -13,8 +13,14 @@ import {
   shiftMonth,
 } from '@/utils/datetime'
 
-/** The API accepts at most 12 months (inclusive). */
-const MAX_MONTHS = 12
+/**
+ * The API accepts at most 12 months (inclusive) by default; the limit is
+ * shared with the backend through `MAX_STATISTICS_MONTHS`.
+ */
+const MAX_MONTHS = (() => {
+  const value = Number.parseInt(import.meta.env.MAX_STATISTICS_MONTHS ?? '', 10)
+  return Number.isInteger(value) && value > 0 ? value : 12
+})()
 
 const route = useRoute()
 const router = useRouter()
@@ -133,7 +139,7 @@ function monthLabel(value: string, index: number): string {
     <p>{{ formatMonth(range.from) }} – {{ formatMonth(range.to) }}</p>
   </hgroup>
 
-  <p>Select months to query</p>
+  <p>Select months to query (max {{ MAX_MONTHS }})</p>
   <div class="row">
     <div class="col-12 col-md-6">
       <MonthPicker :month="range.from" @select="setFrom" />

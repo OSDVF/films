@@ -46,7 +46,7 @@ const SESSION_COOKIE: &str = "films_session";
 
 /// Shared application state: database plus authentication configuration.
 #[derive(Clone)]
-pub struct AuthState {
+pub struct AppState {
     pub db: DatabaseConnection,
     /// Throttles failed attempts per client address; each attempt costs an
     /// Argon2 verification, which must not be driveable at will.
@@ -57,6 +57,8 @@ pub struct AuthState {
     pub jwt: Arc<JwtConfig>,
     /// Whether HTTP Basic credentials are accepted (`ENABLE_BASIC_AUTH`).
     pub enable_basic_auth: bool,
+    /// Widest accepted statistics range (`MAX_STATISTICS_MONTHS`).
+    pub max_statistics_months: i64,
 }
 
 #[derive(Clone)]
@@ -267,7 +269,7 @@ pub fn is_public_path(path: &str) -> bool {
 
 /// Middleware accepting a Bearer JWT, a session cookie, or (when enabled)
 /// HTTP Basic credentials.
-pub async fn require_auth(State(state): State<AuthState>, req: Request, next: Next) -> Response {
+pub async fn require_auth(State(state): State<AppState>, req: Request, next: Next) -> Response {
     if is_public_path(req.uri().path()) {
         return next.run(req).await;
     }
@@ -340,7 +342,7 @@ fn unauthorized(challenge: Option<&str>) -> Response {
 
 /// Verify credentials, counting failures against the per-client throttle.
 pub async fn authenticate_throttled(
-    state: &AuthState,
+    state: &AppState,
     ip: IpAddr,
     login: &str,
     password: &str,
@@ -367,7 +369,7 @@ pub async fn authenticate_throttled(
 
 /// Verify a login/password pair. Runs the expensive hash check off the async
 /// runtime and always performs one verification, even for unknown logins.
-async fn authenticate(state: &AuthState, login: &str, password: &str) -> Result<bool, AppError> {
+async fn authenticate(state: &AppState, login: &str, password: &str) -> Result<bool, AppError> {
     let user = Users::find()
         .filter(users::Column::Login.eq(login))
         .one(&state.db)
@@ -411,7 +413,7 @@ fn parse_basic(header: &HeaderValue) -> Option<(String, String)> {
     Some((login.to_owned(), password.to_owned()))
 }
 
-fn too_many_requests(state: &AuthState, ip: IpAddr) -> AppError {
+fn too_many_requests(state: &AppState, ip: IpAddr) -> AppError {
     let retry_after = state
         .failures
         .retry_after(ip)

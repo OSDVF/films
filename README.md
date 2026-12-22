@@ -54,6 +54,7 @@ FE_PORT=5173        # host port of the Vite dev server
 DATABASE_URL=postgres://films:films@localhost:5433/films   # host-mode backend DSN
 ADDR=127.0.0.1:8081 # host-mode backend bind address
 VITE_API_URL=http://localhost:8081  # where the frontend finds the API
+MAX_STATISTICS_MONTHS=12       # statistics range width (backend and frontend)
 
 DEFAULT_ADMIN_LOGIN=admin           # seeded at startup if this user is missing
 DEFAULT_ADMIN_PASSWORD=choose-one   # stored only as an Argon2id hash

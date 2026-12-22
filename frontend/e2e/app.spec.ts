@@ -96,6 +96,35 @@ test.describe('month page', () => {
   })
 })
 
+  test('drops a row from the month list when its date leaves the month', async ({ page }) => {
+    let record = film({ id: 5, name: 'Dune', date: new Date('2026-01-10T12:00:00Z'), version: 1 })
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, listBytes([record], 1)),
+      'PATCH /record/5': (route) => {
+        record = film({
+          ...record,
+          date: new Date('2026-02-10T12:00:00Z'),
+          version: record.version + 1,
+        })
+        return fulfillProto(route, recordBytes(record))
+      },
+    })
+
+    await page.goto('/month/2026-01')
+    await expect(page.getByRole('link', { name: 'Dune' })).toBeVisible()
+    await expect(page.getByText('1 films watched')).toBeVisible()
+
+    const row = page.getByRole('row', { name: /Dune/ })
+    await row.hover()
+    await row.getByRole('button', { name: 'Edit watched date' }).click()
+    await row.getByLabel('watched date').fill('2026-02-10')
+    await row.getByRole('button', { name: 'Save' }).click()
+
+    // The record moved to February, so it leaves the January list.
+    await expect(page.getByRole('link', { name: 'Dune' })).toHaveCount(0)
+    await expect(page.getByText('0 films watched')).toBeVisible()
+  })
+
 test.describe('record page', () => {
   test('shows a record and edits it through the PUT page', async ({ page }) => {
     let record = film({ id: 7, name: 'Arrival', rating: 4, description: 'First contact.' })

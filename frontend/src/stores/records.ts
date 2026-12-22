@@ -12,6 +12,7 @@ import {
   updateRecord,
 } from '@/api/records'
 import type { Record as WatchRecord, RecordMinified } from '@/gen/record'
+import { monthOf } from '@/utils/datetime'
 
 /**
  * Application logic for film watch recordings: loads them from the REST API
@@ -26,12 +27,16 @@ export const useRecordsStore = defineStore('records', () => {
   const pageSize = ref(20)
   const loading = ref(false)
   const error = ref<string | null>(null)
+  // Month of the last list request, so writes can tell whether a record still
+  // belongs to the cached page.
+  const monthFilter = ref<string | undefined>(undefined)
 
   const isEmpty = computed(() => records.value.length === 0)
   const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
 
   /** Load one page of recordings, replacing the local cache. */
   async function fetchAll(pageNumber = 1, perPage = pageSize.value, month?: string): Promise<void> {
+    monthFilter.value = month
     await run(async () => {
       const response = await listRecords({ page: pageNumber, pageSize: perPage, month })
       records.value = response.records
@@ -67,7 +72,7 @@ export const useRecordsStore = defineStore('records', () => {
     await run(async () => {
       const next = await updateRecord(id, input)
       updated = next
-      records.value = records.value.map((record) => (record.id === id ? next : record))
+      applyToCache(next)
     })
     return updated
   }
@@ -78,7 +83,7 @@ export const useRecordsStore = defineStore('records', () => {
     await run(async () => {
       const next = await patchRecord(id, patch)
       updated = next
-      records.value = records.value.map((record) => (record.id === id ? next : record))
+      applyToCache(next)
     })
     return updated
   }
@@ -101,6 +106,31 @@ export const useRecordsStore = defineStore('records', () => {
   }
 
   // --- internals ------------------------------------------------------------
+
+  /**
+   * Update the cached page after a write. A record that no longer belongs to
+   * the active month filter is dropped (and the total adjusted); otherwise it
+   * is replaced and the date-ordered list re-sorted.
+   */
+  function applyToCache(next: WatchRecord): void {
+    if (
+      monthFilter.value !== undefined &&
+      (next.date === undefined || monthOf(next.date) !== monthFilter.value)
+    ) {
+      const previousLength = records.value.length
+      records.value = records.value.filter((record) => record.id !== next.id)
+      if (records.value.length < previousLength) {
+        total.value = Math.max(0, total.value - 1)
+      }
+      return
+    }
+
+    records.value = records.value.map((record) => (record.id === next.id ? next : record))
+    records.value = [...records.value].sort((a, b) => {
+      const byDate = (b.date?.getTime() ?? 0) - (a.date?.getTime() ?? 0)
+      return byDate !== 0 ? byDate : b.id - a.id
+    })
+  }
 
   async function run(action: () => Promise<void>): Promise<void> {
     loading.value = true

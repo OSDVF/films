@@ -34,6 +34,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir,
+    // `MAX_*` tuning knobs are shared with the backend (e.g.
+    // MAX_STATISTICS_MONTHS), so they are exposed to the client too.
+    envPrefix: ['VITE_', 'MAX_'],
     plugins: [
       // File-based routing: generates `vue-router/auto-routes` from src/pages.
       vueRouter({ caseSensitive: false }),
