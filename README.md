@@ -20,6 +20,26 @@ The development app environment can be set up on the host or in Docker.
 - `buf` — proto lint/format and the frontend codegen (`buf generate`)
 - Docker + Docker Compose — needed at least for the PostgreSQL container
 
+## Development on the host
+
+```sh
+cp .env.example .env # edit .env to set your own secrets (JWT_SECRET, DEFAULT_ADMIN_PASSWORD, DATABASE_URL …)
+bun run infra   # PostgreSQL in Docker
+bun run dev     # generates proto bindings, then runs:
+                #   backend  -> default http://localhost:8081  (cargo run)
+                #   frontend -> default http://localhost:5173   (vite)
+```
+
+The backend requires `DATABASE_URL` (loaded from `.env` by `bun run dev`) and
+binds `ADDR` (`127.0.0.1:8080` by default). The schema is created if missing
+and the admin seeding run at startup.
+
+## Everything in Docker
+
+```sh
+bun run docker  # generates proto bindings on the host, then docker compose up --build
+```
+
 ## Scripts (root `package.json`)
 
 The top-level scripts can be used for actions that span both the backend and frontend.
@@ -47,25 +67,6 @@ when either is missing.
 
 The frontend and backend read the same `.env`. The frontend build fails early
 when `VITE_API_URL` is missing.
-
-## Development on the host
-
-```sh
-bun run infra   # PostgreSQL in Docker (port from .env, 5433 here)
-bun run dev     # generates proto bindings, then runs:
-                #   backend  -> http://localhost:8081  (cargo run)
-                #   frontend -> http://localhost:5173   (vite)
-```
-
-The backend requires `DATABASE_URL` (loaded from `.env` by `bun run dev`) and
-binds `ADDR` (`127.0.0.1:8080` by default). The schema is created if missing
-and the admin seeding run at startup.
-
-## Everything in Docker
-
-```sh
-bun run docker  # generates proto bindings on the host, then docker compose up --build
-```
 
 ### Services
 
