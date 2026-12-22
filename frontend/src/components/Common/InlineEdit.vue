@@ -138,11 +138,12 @@ async function submit(): Promise<void> {
       <input
         v-else-if="type === 'rating'"
         ref="input"
-        v-model="draft"
+        :value="draft"
         type="number"
         min="0"
         :max="MAX_RATING"
         :aria-label="label"
+        @input="draft = ($event.target as HTMLInputElement).value"
         @keydown.esc="cancel"
         @keydown.enter.prevent="submit"
       />

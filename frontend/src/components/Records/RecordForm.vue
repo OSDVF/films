@@ -21,7 +21,7 @@ const emit = defineEmits<{ submit: [input: RecordUpdateInput]; cancel: [] }>()
 const form = reactive({
   name: props.record.name,
   date: toDateInputValue(props.record.date),
-  rating: props.record.rating,
+  rating: props.record.rating as number | '',
   description: props.record.description,
 })
 
@@ -41,7 +41,7 @@ function submit(): void {
   emit('submit', {
     name: form.name.trim(),
     date,
-    rating: form.rating,
+    rating: Number(form.rating),
     description: form.description,
     version: props.record.version,
   })

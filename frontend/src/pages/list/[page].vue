@@ -18,7 +18,7 @@ const { records, total, totalPages, loading, error, clearError } = useRecordPage
 
 // The page picker lives in a popup between the prev/next arrows.
 const pageMenu = ref<HTMLDetailsElement | null>(null)
-const pageInput = ref(page.value)
+const pageInput = ref<number | ''>(page.value)
 
 // Follow the route when the user navigates with the arrows or the picker.
 watch(page, (value) => {
@@ -32,7 +32,7 @@ onClickOutside(pageMenu, () => {
 
 function openPage(): void {
   if (pageMenu.value) pageMenu.value.open = false
-  const target = Math.min(Math.max(1, Math.trunc(pageInput.value) || 1), totalPages.value)
+  const target = Math.min(Math.max(1, Math.trunc(Number(pageInput.value)) || 1), totalPages.value)
   void router.push(`/list/${target}`)
 }
 </script>

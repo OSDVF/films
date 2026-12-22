@@ -242,7 +242,7 @@ After changing a `.proto`, run `bun run gen` once — both `dev` and
 | `bun run format:proto`| rewrite `proto/**/*.proto` in canonical `buf format` style   |
 | `bun run check:proto` | proto lint + `buf format --diff --exit-code`                |
 | `bun run check:backend` | `cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` |
-| `bun run check:frontend` | eslint + oxlint (autofixes) + `vue-tsc` type-check        |
+| `bun run check:frontend` | eslint + oxlint (autofixes) + `@vue/content-mapper` type-check   |
 | `bun run check`       | all of the above                                            |
 
 The same suite runs as a git pre-commit hook. Install it once per clone:

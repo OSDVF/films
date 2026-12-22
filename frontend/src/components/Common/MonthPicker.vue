@@ -15,7 +15,9 @@ const emit = defineEmits<{ select: [month: string] }>()
 
 const menu = ref<HTMLDetailsElement | null>(null)
 const selectedMonth = ref(Number(props.month.slice(5, 7)) || 1)
-const selectedYear = ref(Number(props.month.slice(0, 4)) || new Date().getUTCFullYear())
+const selectedYear = ref<number | ''>(
+  Number(props.month.slice(0, 4)) || new Date().getUTCFullYear(),
+)
 
 const monthNames = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' }).format(
@@ -43,8 +45,9 @@ function close(): void {
 
 function submit(): void {
   close()
-  const value = `${selectedYear.value}-${String(selectedMonth.value).padStart(2, '0')}`
-  if (selectedYear.value >= 1 && selectedYear.value <= 9999 && isValidMonth(value)) {
+  const year = Number(selectedYear.value)
+  const value = `${year}-${String(selectedMonth.value).padStart(2, '0')}`
+  if (year >= 1 && year <= 9999 && isValidMonth(value)) {
     emit('select', value)
   }
 }
