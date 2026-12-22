@@ -27,6 +27,7 @@ docker-compose.yml        db + backend + frontend
 | `bun run gen:backend`  | build the backend, which compiles every `.proto` in `proto/`       |
 | `bun run gen:frontend` | generate TypeScript bindings into `frontend/src/gen`                |
 | `bun run infra`   | start **only** the `db` Docker service (PostgreSQL)                     |
+| `bun run seed`    | insert pseudo-random records: `bun run seed [count] [seed]`             |
 | `bun run test:smoke` | opt-in API integration test against a running backend               |
 | `bun run dev`     | `gen`, then run backend + frontend **on the host**                      |
 | `bun run preview` | `gen`, then build the frontend and serve the static bundle (no hot reload) |

@@ -10,6 +10,7 @@
     "preview": "bun run gen && bun run scripts/dev.ts preview",
     "docker": "bun run gen && docker compose up --build",
     "infra": "docker compose up -d db",
+    "seed": "bun run scripts/seed.ts",
     "test:smoke": "cd frontend && bun run test:smoke",
     "hooks": "git config core.hooksPath .githooks",
     "lint:proto": "buf lint",
