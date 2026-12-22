@@ -15,7 +15,6 @@ declare module 'vue' {
     IMdiArrowLeft: typeof import('~icons/mdi/arrow-left')['default']
     IMdiCalendar: typeof import('~icons/mdi/calendar')['default']
     IMdiFilm: typeof import('~icons/mdi/film')['default']
-    IMdiLogou: typeof import('~icons/mdi/logou')['default']
     IMdiLogout: typeof import('~icons/mdi/logout')['default']
     IMdiPencil: typeof import('~icons/mdi/pencil')['default']
     IMdiTrash: typeof import('~icons/mdi/trash')['default']

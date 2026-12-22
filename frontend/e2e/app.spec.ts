@@ -1,0 +1,192 @@
+import { expect, test } from '@playwright/test'
+
+import {
+  deleteBytes,
+  errorBytes,
+  film,
+  fulfillProto,
+  listBytes,
+  loginBytes,
+  mockApi,
+  monthly,
+  recordBytes,
+  statisticsBytes,
+} from './api-mock'
+
+test.describe('dashboard', () => {
+  test('shows totals, month histogram and recent records', async ({ page }) => {
+    const records = [
+      film({ id: 1, name: 'Blade Runner 2049', rating: 5 }),
+      film({ id: 2, name: 'Dune', rating: 4 }),
+    ]
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, listBytes(records, 42, 1, 5)),
+      'GET /statistics': (route) =>
+        fulfillProto(
+          route,
+          statisticsBytes([
+            monthly({ total: 4, averageRating: 3.5, ratingHistogram: [1, 0, 0, 2, 0, 1] }),
+          ]),
+        ),
+    })
+
+    await page.goto('/')
+
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByText('42 films watched')).toBeVisible()
+    await expect(page.getByText('4 films this month')).toBeVisible()
+    await expect(page.getByText('Average rating: 3.5')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Blade Runner 2049' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Dune' })).toBeVisible()
+    // One bar per rating bucket.
+    await expect(page.locator('progress')).toHaveCount(6)
+  })
+})
+
+test.describe('records list', () => {
+  test('navigates with the arrows and the page picker', async ({ page }) => {
+    await mockApi(page, {
+      'GET /record': (route, url) => {
+        const target = Number(url.searchParams.get('page') ?? '1')
+        return fulfillProto(route, listBytes([film({ id: target, name: `Film page ${target}` })], 25, target))
+      },
+    })
+
+    await page.goto('/list/1')
+    await expect(page.getByText('25 films recorded')).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Film page 1' })).toBeVisible()
+
+    await page.getByRole('link', { name: 'Next »' }).click()
+    await expect(page).toHaveURL(/\/list\/2$/)
+    await expect(page.getByRole('link', { name: 'Film page 2' })).toBeVisible()
+
+    await page.locator('summary').click()
+    await page.getByLabel('Jump to page').fill('1')
+    await page.getByRole('button', { name: 'Go' }).click()
+    await expect(page).toHaveURL(/\/list\/1$/)
+  })
+})
+
+test.describe('month page', () => {
+  test('lists a month and the picker navigates to another month', async ({ page }) => {
+    await mockApi(page, {
+      'GET /record': (route, url) => {
+        const month = url.searchParams.get('month')
+        return fulfillProto(route, listBytes([film({ id: 1, name: `Film in ${month}` })], 1))
+      },
+    })
+
+    await page.goto('/month/2026-01')
+    await expect(page.getByRole('heading', { name: 'January 2026' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'Film in 2026-01' })).toBeVisible()
+    await expect(page.getByRole('link', { name: /December 2025/ })).toBeVisible()
+
+    await page.locator('summary').click()
+    await page.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'March' })
+    await page.getByLabel('Year').fill('2025')
+    await page.getByRole('button', { name: 'Go' }).click()
+
+    await expect(page).toHaveURL(/\/month\/2025-03$/)
+    await expect(page.getByRole('heading', { name: 'March 2025' })).toBeVisible()
+  })
+})
+
+test.describe('record page', () => {
+  test('shows a record and edits it', async ({ page }) => {
+    let record = film({ id: 7, name: 'Arrival', rating: 4, description: 'First contact.' })
+    await mockApi(page, {
+      'GET /record/7': (route) => fulfillProto(route, recordBytes(record)),
+      'PATCH /record/7': (route) => {
+        record = film({
+          ...record,
+          name: 'Arrival (edited)',
+          rating: 5,
+          description: 'Updated notes.',
+        })
+        return fulfillProto(route, recordBytes(record))
+      },
+    })
+
+    await page.goto('/7')
+    await expect(page.getByRole('heading', { name: 'Arrival' })).toBeVisible()
+    await expect(page.getByText('First contact.')).toBeVisible()
+
+    await page.getByRole('button', { name: 'Edit' }).click()
+    await expect(page).toHaveURL(/\/7\/edit$/)
+
+    await page.locator('input[name="name"]').fill('Arrival (edited)')
+    await page.locator('select[name="rating"]').selectOption('5')
+    await page.locator('textarea[name="description"]').fill('Updated notes.')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page).toHaveURL(/\/7$/)
+    await expect(page.getByRole('heading', { name: 'Arrival (edited)' })).toBeVisible()
+    await expect(page.getByText('Updated notes.')).toBeVisible()
+  })
+
+  test('deletes a record after confirmation', async ({ page }) => {
+    await mockApi(page, {
+      'GET /record/3': (route) => fulfillProto(route, recordBytes(film({ id: 3, name: 'Old Film' }))),
+      'DELETE /record/3': (route) => fulfillProto(route, deleteBytes()),
+      'GET /record': (route) => fulfillProto(route, listBytes([], 0)),
+    })
+
+    page.on('dialog', (dialog) => dialog.accept())
+
+    await page.goto('/3')
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await expect(page).toHaveURL(/\/list\/1$/)
+  })
+
+  test('shows not found for an unknown record', async ({ page }) => {
+    await mockApi(page, {
+      'GET /record/999': (route) =>
+        fulfillProto(route, errorBytes('record 999 does not exist'), 404),
+    })
+
+    await page.goto('/999')
+    await expect(page.getByText('Record not found.')).toBeVisible()
+  })
+})
+
+test.describe('authentication', () => {
+  test('logs in and lands on the dashboard', async ({ page }) => {
+    await mockApi(page, {
+      'POST /auth/login': (route) => fulfillProto(route, loginBytes()),
+      'GET /record': (route) => fulfillProto(route, listBytes([film()], 1, 1, 5)),
+      'GET /statistics': (route) => fulfillProto(route, statisticsBytes([monthly()])),
+    })
+
+    await page.goto('/login')
+    await page.locator('input[name="login"]').fill('admin')
+    await page.locator('input[name="password"]').fill('secret')
+    await page.getByRole('button', { name: 'Log in' }).click()
+
+    await expect(page).toHaveURL(/\/$/)
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  })
+
+  test('shows the error when login fails', async ({ page }) => {
+    await mockApi(page, {
+      'POST /auth/login': (route) =>
+        fulfillProto(route, errorBytes('authentication required'), 401),
+    })
+
+    await page.goto('/login')
+    await page.locator('input[name="login"]').fill('admin')
+    await page.locator('input[name="password"]').fill('wrong')
+    await page.getByRole('button', { name: 'Log in' }).click()
+
+    await expect(page.locator('.alert')).toContainText('authentication required')
+    await expect(page).toHaveURL(/\/login$/)
+  })
+
+  test('redirects to login when the API answers 401', async ({ page }) => {
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, errorBytes('authentication required'), 401),
+    })
+
+    await page.goto('/list/1')
+    await expect(page).toHaveURL(/\/login\?redirect=/)
+  })
+})
