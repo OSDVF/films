@@ -40,6 +40,8 @@ pub struct Config {
     pub jwt_secret: String,
     pub jwt_ttl: Duration,
     pub cookie_secure: bool,
+    /// Whether HTTP Basic credentials are accepted (`ENABLE_BASIC_AUTH`).
+    pub enable_basic_auth: bool,
     pub rate_limit_per_minute: u32,
     pub auth_failure_limit: u32,
     pub auth_failure_window: Duration,
@@ -65,6 +67,7 @@ impl std::fmt::Debug for Config {
             .field("jwt_secret", &"<redacted>")
             .field("jwt_ttl", &self.jwt_ttl)
             .field("cookie_secure", &self.cookie_secure)
+            .field("enable_basic_auth", &self.enable_basic_auth)
             .field("rate_limit_per_minute", &self.rate_limit_per_minute)
             .field("auth_failure_limit", &self.auth_failure_limit)
             .field("auth_failure_window", &self.auth_failure_window)
@@ -122,6 +125,7 @@ impl Config {
                 .ok_or_else(|| ConfigError::new("JWT_SECRET is required"))?,
             jwt_ttl: Duration::from_secs(parse_or("JWT_TTL_SECS", 3600)?),
             cookie_secure: parse_bool("COOKIE_SECURE", true)?,
+            enable_basic_auth: parse_bool("ENABLE_BASIC_AUTH", false)?,
             rate_limit_per_minute: parse_or("RATE_LIMIT_PER_MINUTE", 120)?,
             auth_failure_limit: parse_or("AUTH_FAILURE_LIMIT", 10)?,
             auth_failure_window: Duration::from_secs(parse_or("AUTH_FAILURE_WINDOW_SECS", 300)?),

@@ -55,6 +55,8 @@ pub struct AuthState {
     /// as a wrong password.
     pub dummy_hash: Arc<str>,
     pub jwt: Arc<JwtConfig>,
+    /// Whether HTTP Basic credentials are accepted (`ENABLE_BASIC_AUTH`).
+    pub enable_basic_auth: bool,
 }
 
 #[derive(Clone)]
@@ -263,14 +265,15 @@ pub fn is_public_path(path: &str) -> bool {
     matches!(path, "/auth/login" | "/auth/logout")
 }
 
-/// Middleware accepting a Bearer JWT, a session cookie, or HTTP Basic
-/// credentials.
+/// Middleware accepting a Bearer JWT, a session cookie, or (when enabled)
+/// HTTP Basic credentials.
 pub async fn require_auth(State(state): State<AuthState>, req: Request, next: Next) -> Response {
     if is_public_path(req.uri().path()) {
         return next.run(req).await;
     }
 
     let ip = client_ip(&req);
+    let challenge = challenge(state.enable_basic_auth, is_xhr(&req));
 
     if let Some(token) = bearer_token(&req).or_else(|| session_token(&req))
         && verify_token(&state.jwt, &token).is_some()
@@ -279,8 +282,12 @@ pub async fn require_auth(State(state): State<AuthState>, req: Request, next: Ne
         return next.run(req).await;
     }
 
+    if !state.enable_basic_auth {
+        return unauthorized(challenge);
+    }
+
     let Some((login, password)) = req.headers().get(AUTHORIZATION).and_then(parse_basic) else {
-        return AppError::Unauthorized.into_response();
+        return unauthorized(challenge);
     };
 
     let span = tracing::debug_span!("authenticate");
@@ -289,8 +296,46 @@ pub async fn require_auth(State(state): State<AuthState>, req: Request, next: Ne
         .await
     {
         Ok(()) => next.run(req).await,
+        Err(AppError::Unauthorized) => unauthorized(challenge),
         Err(err) => err.into_response(),
     }
+}
+
+/// Whether the request comes from the frontend API client, which marks its
+/// calls with `X-Requested-With: XMLHttpRequest`.
+fn is_xhr(req: &Request) -> bool {
+    req.headers()
+        .get("x-requested-with")
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.eq_ignore_ascii_case("XMLHttpRequest"))
+}
+
+/// The `WWW-Authenticate` challenge for a 401, if one should be sent.
+///
+/// A Basic challenge makes browsers open their native credentials dialog, so
+/// frontend API calls never get a challenge. Basic is only advertised when it
+/// is enabled; otherwise the JWT scheme is named.
+fn challenge(enable_basic_auth: bool, is_xhr: bool) -> Option<&'static str> {
+    if is_xhr {
+        return None;
+    }
+    Some(if enable_basic_auth {
+        "Basic realm=\"films\", charset=\"UTF-8\""
+    } else {
+        "Bearer realm=\"films\""
+    })
+}
+
+fn unauthorized(challenge: Option<&str>) -> Response {
+    let mut response = AppError::Unauthorized.into_response();
+    if let Some(challenge) = challenge
+        && let Ok(value) = HeaderValue::from_str(challenge)
+    {
+        response
+            .headers_mut()
+            .insert(axum::http::header::WWW_AUTHENTICATE, value);
+    }
+    response
 }
 
 /// Verify credentials, counting failures against the per-client throttle.

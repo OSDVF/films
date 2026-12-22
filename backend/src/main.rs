@@ -66,6 +66,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             ttl: config.jwt_ttl,
             cookie_secure: config.cookie_secure,
         }),
+        enable_basic_auth: config.enable_basic_auth,
     };
     let request_limiter = Arc::new(RateLimiter::new(
         config.rate_limit_per_minute,
@@ -82,7 +83,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Method::DELETE,
             Method::OPTIONS,
         ])
-        .allow_headers([header::ACCEPT, header::AUTHORIZATION, header::CONTENT_TYPE])
+        .allow_headers([
+            header::ACCEPT,
+            header::AUTHORIZATION,
+            header::CONTENT_TYPE,
+            // Sent by the frontend client; needs to be allowed on preflight.
+            header::HeaderName::from_static("x-requested-with"),
+        ])
         // Required for the session cookie to be sent by a browser SPA on a
         // different origin; `allow_origin` is a single explicit origin, never
         // a wildcard, when credentials are allowed.

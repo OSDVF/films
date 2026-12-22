@@ -116,6 +116,18 @@ fn cookies_round_trip() {
 }
 
 #[test]
+fn challenges_only_non_api_clients() {
+    assert_eq!(
+        challenge(true, false),
+        Some("Basic realm=\"films\", charset=\"UTF-8\"")
+    );
+    assert_eq!(challenge(false, false), Some("Bearer realm=\"films\""));
+    // The SPA marks its requests with X-Requested-With: XMLHttpRequest.
+    assert_eq!(challenge(true, true), None);
+    assert_eq!(challenge(false, true), None);
+}
+
+#[test]
 fn public_paths() {
     assert!(is_public_path("/auth/login"));
     assert!(is_public_path("/auth/logout"));

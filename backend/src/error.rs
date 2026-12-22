@@ -80,12 +80,9 @@ impl IntoResponse for AppError {
 
         let mut response = api_response(status, ErrorResponse { message });
 
-        if matches!(&self, AppError::Unauthorized) {
-            response.headers_mut().insert(
-                header::WWW_AUTHENTICATE,
-                HeaderValue::from_static("Basic realm=\"films\", charset=\"UTF-8\""),
-            );
-        }
+        // Deliberately no `WWW-Authenticate: Basic` challenge on 401: it makes
+        // browsers pop their native credentials dialog (even for fetch() and
+        // failed logins) instead of letting the SPA redirect to /login.
         if let AppError::TooManyRequests {
             retry_after_secs, ..
         } = &self
