@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       { record: ParamValue<false> },
       | never
     >,
+    '/[record]/create': RouteRecordInfo<
+      '/[record]/create',
+      '/:record/create',
+      { record: ParamValue<true> },
+      { record: ParamValue<false> },
+      | never
+    >,
     '/[record]/edit': RouteRecordInfo<
       '/[record]/edit',
       '/:record/edit',
@@ -104,6 +111,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/[record]/index.vue': {
       routes:
         | '/[record]/'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/[record]/create.vue': {
+      routes:
+        | '/[record]/create'
       views:
         | never
       pathParamNames:

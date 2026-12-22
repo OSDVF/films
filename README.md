@@ -27,6 +27,7 @@ docker-compose.yml        db + backend + frontend
 | `bun run gen:backend`  | build the backend, which compiles every `.proto` in `proto/`       |
 | `bun run gen:frontend` | generate TypeScript bindings into `frontend/src/gen`                |
 | `bun run infra`   | start **only** the `db` Docker service (PostgreSQL)                     |
+| `bun run test:smoke` | opt-in API integration test against a running backend               |
 | `bun run dev`     | `gen`, then run backend + frontend **on the host**                      |
 | `bun run preview` | `gen`, then build the frontend and serve the static bundle (no hot reload) |
 | `bun run docker`  | `gen`, then run the whole stack inside Docker (`up --build`)            |
@@ -276,13 +277,19 @@ SKIP_CHECKS=1 git commit ...
 
 ```sh
 cd frontend
-bun run test:unit   # vitest (jsdom)
+bun run test:e2e    # playwright: browser end-to-end tests
 ```
 
+The Playwright suite (`frontend/e2e`) stubs the API with the generated
+protobuf codecs, so it needs no backend or database; it runs headless by
+default (`HEADED=1` to watch). Rust tests run with `cd backend && cargo test`.
+
 `src/__tests__/records-api.smoke.spec.ts` is an opt-in integration test that
-exercises the whole CRUD cycle against a running backend; it only executes
-when all three variables are set (the API requires authentication):
+exercises the whole CRUD cycle against a running backend. It needs
+`VITE_API_URL` plus credentials (`API_USER`/`API_PASSWORD`, falling back to
+`DEFAULT_ADMIN_LOGIN`/`DEFAULT_ADMIN_PASSWORD`), and the backend must accept
+Basic auth (`ENABLE_BASIC_AUTH=true`). With the stack running:
 
 ```sh
-VITE_API_URL=http://localhost:8081 API_USER=admin API_PASSWORD=... bunx vitest run records-api
+bun run test:smoke   # from the repo root; reads the root .env
 ```

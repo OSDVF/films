@@ -1,6 +1,4 @@
-# .
-
-This template should help get you started developing with Vue 3 in Vite.
+# films-frontend
 
 ## Recommended IDE Setup
 
@@ -43,10 +41,12 @@ bun dev
 bun run build
 ```
 
-### Run Unit Tests with [Vitest](https://vitest.dev/)
+### Run the API Smoke Test with [Vitest](https://vitest.dev/)
+
+Needs a running backend and credentials (see the root README):
 
 ```sh
-bun test:unit
+bun run test:smoke
 ```
 
 ### Run End-to-End Tests with [Playwright](https://playwright.dev)

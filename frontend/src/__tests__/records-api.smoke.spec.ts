@@ -16,15 +16,19 @@ import {
  *
  *   bun run infra
  *   bun run dev
- *   VITE_API_URL=http://localhost:8083 API_USER=admin API_PASSWORD=... \
- *     bunx vitest run records-api
+ *   bun run test:smoke        # reads VITE_API_URL and the admin credentials from the root .env
  *
- * Skipped automatically unless all three variables are set, so
- * `bun run test:unit` stays green without a running stack.
+ * or, with explicit values:
+ *
+ *   VITE_API_URL=http://localhost:8083 API_USER=admin API_PASSWORD=... bunx vitest run records-api
+ *
+ * `API_USER`/`API_PASSWORD` fall back to `DEFAULT_ADMIN_LOGIN`/
+ * `DEFAULT_ADMIN_PASSWORD`. Skipped automatically unless the URL and
+ * credentials are available, so it never runs by accident.
  */
 const apiUrl = process.env.VITE_API_URL
-const apiUser = process.env.API_USER
-const apiPassword = process.env.API_PASSWORD
+const apiUser = process.env.API_USER ?? process.env.DEFAULT_ADMIN_LOGIN
+const apiPassword = process.env.API_PASSWORD ?? process.env.DEFAULT_ADMIN_PASSWORD
 const liveBackend = apiUrl !== undefined && apiUser !== undefined && apiPassword !== undefined
 
 describe.runIf(liveBackend)('records API against the live backend', () => {
