@@ -235,7 +235,7 @@ test.describe('record page', () => {
     await expect(date).toBeFocused()
   })
 
-  test('deletes a record after confirmation', async ({ page }) => {
+  test('deletes a record after confirmation in the modal', async ({ page }) => {
     await mockApi(page, {
       'GET /record/3': (route) =>
         fulfillProto(route, recordBytes(film({ id: 3, name: 'Old Film' }))),
@@ -243,10 +243,20 @@ test.describe('record page', () => {
       'GET /record': (route) => fulfillProto(route, listBytes([], 0)),
     })
 
-    page.on('dialog', (dialog) => dialog.accept())
-
     await page.goto('/3')
     await page.getByRole('button', { name: 'Delete' }).click()
+
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+
+    // Cancelling keeps the record.
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+    await expect(page).toHaveURL(/\/3$/)
+
+    // Confirming deletes it and goes back to the list.
+    await page.getByRole('button', { name: 'Delete' }).click()
+    await dialog.getByRole('button', { name: 'Delete' }).click()
     await expect(page).toHaveURL(/\/list\/1$/)
   })
 

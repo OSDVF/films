@@ -15,6 +15,7 @@ const store = useRecordsStore()
 const id = computed(() => Number.parseInt(String(route.params.record ?? ''), 10))
 const record = ref<WatchRecord | null>(null)
 const loading = ref(true)
+const deleteDialog = ref<HTMLDialogElement | null>(null)
 
 onMounted(async () => {
   if (Number.isInteger(id.value) && id.value > 0) {
@@ -34,10 +35,15 @@ async function save(patch: Partial<RecordPatchInput>): Promise<void> {
   record.value = updated
 }
 
+function askDelete(): void {
+  store.clearError()
+  deleteDialog.value?.showModal()
+}
+
 async function remove(): Promise<void> {
   if (!record.value) return
-  if (!window.confirm(`Delete "${record.value.name}"?`)) return
   if (await store.remove(record.value.id)) {
+    deleteDialog.value?.close()
     await router.push('/list/1')
   }
 }
@@ -81,9 +87,28 @@ async function remove(): Promise<void> {
       <RouterLink :to="`/${record.id}/edit`" role="button" class="btn btn-primary">
         <i-mdi-pencil /> Edit
       </RouterLink>
-      <button class="btn btn-secondary" @click="remove"><i-mdi-trash /> Delete</button>
+      <button class="btn btn-secondary" @click="askDelete"><i-mdi-trash /> Delete</button>
       <RouterLink to="/list/1" class="btn"><i-mdi-arrow-left /> Back to records</RouterLink>
     </footer>
+
+    <dialog ref="deleteDialog" class="modal-sm">
+      <article>
+        <button class="modal-close" aria-label="Close" @click="deleteDialog?.close()">
+          &times;
+        </button>
+        <h3>Delete record</h3>
+        <p>Delete “{{ record.name }}”? This cannot be undone.</p>
+
+        <div v-if="store.error" class="alert alert-error"><p>{{ store.error }}</p></div>
+
+        <footer>
+          <button class="btn btn-outline btn-secondary" @click="deleteDialog?.close()">
+            Cancel
+          </button>
+          <button class="btn btn-primary" @click="remove">Delete</button>
+        </footer>
+      </article>
+    </dialog>
   </article>
 
   <div v-else class="alert alert-error"><p>Record not found.</p></div>
