@@ -67,4 +67,7 @@ const HARDENING: &[&str] = &[
        END $$"#,
     // Deterministic pagination: `date` alone is not unique.
     "CREATE INDEX IF NOT EXISTS idx_records_date_id ON records (date DESC, id DESC)",
+    // Covering index for the statistics query (date range, rating only):
+    // lets Postgres answer it from the index without heap fetches.
+    "CREATE INDEX IF NOT EXISTS idx_records_date_rating ON records (date) INCLUDE (rating)",
 ];
