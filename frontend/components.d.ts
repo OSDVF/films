@@ -19,6 +19,7 @@ declare module 'vue' {
     IMdiPencil: typeof import('~icons/mdi/pencil')['default']
     IMdiTrash: typeof import('~icons/mdi/trash')['default']
     IMdiViewDashboard: typeof import('~icons/mdi/view-dashboard')['default']
+    InlineEdit: typeof import('./src/components/Common/InlineEdit.vue')['default']
     MonthPicker: typeof import('./src/components/Common/MonthPicker.vue')['default']
     RatingHistogram: typeof import('./src/components/Common/RatingHistogram.vue')['default']
     RatingStars: typeof import('./src/components/Common/RatingStars.vue')['default']

@@ -16,7 +16,6 @@ import type { Record as FilmRecord, RecordMinified } from '@/gen/record'
 /**
  * Application logic for film watch recordings: loads them from the REST API
  * (protobuf payloads) and keeps the local cache in sync after each mutation.
- * There is intentionally no UI bound to this store yet.
  */
 export const useRecordsStore = defineStore('records', () => {
   // The list endpoint returns the minified projection; full records returned

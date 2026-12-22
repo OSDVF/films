@@ -2,10 +2,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import RatingStars from '@/components/Common/RatingStars.vue'
+import InlineEdit from '@/components/Common/InlineEdit.vue'
+import type { RecordPatchInput } from '@/api/records'
 import type { Record as FilmRecord } from '@/gen/record'
 import { useRecordsStore } from '@/stores/records'
-import { formatDate } from '@/utils/datetime'
+import { fromDateInputValue, toDateInputValue } from '@/utils/datetime'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,6 +23,17 @@ onMounted(async () => {
   loading.value = false
 })
 
+/** PATCH one field and keep the local record (and its version) fresh. */
+async function save(patch: Partial<RecordPatchInput>): Promise<void> {
+  if (!record.value) return
+  const updated = await store.patch(record.value.id, {
+    ...patch,
+    version: record.value.version,
+  })
+  if (!updated) throw new Error(store.error ?? 'Could not save the record')
+  record.value = updated
+}
+
 async function remove(): Promise<void> {
   if (!record.value) return
   if (!window.confirm(`Delete "${record.value.name}"?`)) return
@@ -36,12 +48,34 @@ async function remove(): Promise<void> {
 
   <article v-else-if="record">
     <header>
-      <h1>{{ record.name }}</h1>
-      <p><RatingStars :rating="record.rating" /> · watched {{ formatDate(record.date) }}</p>
+      <h1>
+        <InlineEdit label="title" :value="record.name" :save="(value) => save({ name: value })" />
+      </h1>
+      <p>
+        <InlineEdit
+          label="watched date"
+          type="date"
+          :value="toDateInputValue(record.date)"
+          :save="(value) => save({ date: fromDateInputValue(value) })"
+        />
+        ·
+        <InlineEdit
+          label="rating"
+          type="rating"
+          :value="String(record.rating)"
+          :save="(value) => save({ rating: Number(value) })"
+        />
+      </p>
     </header>
 
-    <p v-if="record.description" style="white-space: pre-line">{{ record.description }}</p>
-    <p v-else><em>No notes.</em></p>
+    <InlineEdit
+      label="notes"
+      type="textarea"
+      style="width: 100%"
+      empty-text="No notes."
+      :value="record.description"
+      :save="(value) => save({ description: value })"
+    />
 
     <footer role="group">
       <RouterLink :to="`/${record.id}/edit`" role="button" class="btn btn-primary">

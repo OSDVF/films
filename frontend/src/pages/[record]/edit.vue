@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import RecordForm from '@/components/Records/RecordForm.vue'
-import type { RecordPatchInput } from '@/api/records'
+import type { RecordUpdateInput } from '@/api/records'
 import type { Record as FilmRecord } from '@/gen/record'
 import { useRecordsStore } from '@/stores/records'
 
@@ -22,9 +22,10 @@ onMounted(async () => {
   loading.value = false
 })
 
-async function save(patch: RecordPatchInput): Promise<void> {
+/** PUT: this page replaces the record entirely (unlike the in-place PATCH). */
+async function save(input: RecordUpdateInput): Promise<void> {
   if (!record.value) return
-  const updated = await store.patch(record.value.id, patch)
+  const updated = await store.update(record.value.id, input)
   if (updated) await router.push(`/${updated.id}`)
 }
 </script>
@@ -32,7 +33,7 @@ async function save(patch: RecordPatchInput): Promise<void> {
 <template>
   <hgroup>
     <h1>Edit record</h1>
-    <p>Update the film, its date, rating or notes.</p>
+    <p>Replaces the whole record with <code>PUT</code>; the in-place fields use <code>PATCH</code>.</p>
   </hgroup>
 
   <p v-if="loading"><span class="spinner"></span> Loading…</p>

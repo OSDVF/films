@@ -6,7 +6,7 @@ PostgreSQL for storage and protobuf for the wire format.
 ```
 proto/record.proto        single source of truth for transport objects
 backend/                  Rust REST API (axum + SeaORM + prost)
-frontend/                 Vue 3 SPA (logic only, no UI yet)
+frontend/                 Vue 3 SPA (logic only)
 scripts/dev.ts            host-side dev runner (backend + frontend)
 docker-compose.yml        db + backend + frontend
 ```
@@ -257,10 +257,13 @@ SKIP_CHECKS=1 git commit ...
 > `check:frontend` runs the lint scripts with `--fix`, so they may rewrite
 > files in your worktree — re-stage them if that happens.
 
-## Frontend logic (no UI)
+## Frontend logic
 
 - `src/api/client.ts` — fetch wrapper speaking protobuf over REST
 - `src/api/records.ts` — typed CRUD calls for `/record`
+- `src/components/Common/InlineEdit.vue` — click-to-edit / pencil-on-hover field used on the
+  record page and in list rows; saves with `PATCH`
+- `src/pages/[record]/edit.vue` — full-record form, kept to exercise the `PUT` endpoint
 - `src/stores/records.ts` — Pinia store holding the records, loading/mutating
   them through the API and surfacing `loading` / `error` state
 

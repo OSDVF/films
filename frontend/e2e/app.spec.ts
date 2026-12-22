@@ -92,11 +92,11 @@ test.describe('month page', () => {
 })
 
 test.describe('record page', () => {
-  test('shows a record and edits it', async ({ page }) => {
+  test('shows a record and edits it through the PUT page', async ({ page }) => {
     let record = film({ id: 7, name: 'Arrival', rating: 4, description: 'First contact.' })
     await mockApi(page, {
       'GET /record/7': (route) => fulfillProto(route, recordBytes(record)),
-      'PATCH /record/7': (route) => {
+      'PUT /record/7': (route) => {
         record = film({
           ...record,
           name: 'Arrival (edited)',
@@ -121,8 +121,46 @@ test.describe('record page', () => {
     await page.getByRole('button', { name: 'Save' }).click()
 
     await expect(page).toHaveURL(/\/7$/)
-    await expect(page.getByRole('heading', { name: 'Arrival (edited)' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Arrival (edited)' })).toBeVisible()
     await expect(page.getByText('Updated notes.')).toBeVisible()
+  })
+
+  test('edits a field in place on the record page', async ({ page }) => {
+    let record = film({ id: 7, name: 'Arrival', rating: 4, version: 1 })
+    await mockApi(page, {
+      'GET /record/7': (route) => fulfillProto(route, recordBytes(record)),
+      'PATCH /record/7': (route) => {
+        record = film({ ...record, name: 'Arrival (in place)', version: record.version + 1 })
+        return fulfillProto(route, recordBytes(record))
+      },
+    })
+
+    await page.goto('/7')
+    await page.getByRole('button', { name: 'Arrival' }).click()
+    await page.getByRole('textbox', { name: 'title' }).fill('Arrival (in place)')
+    await page.getByRole('button', { name: 'Save' }).click()
+
+    await expect(page.getByRole('button', { name: 'Arrival (in place)' })).toBeVisible()
+  })
+
+  test('edits a list row in place with the pencil', async ({ page }) => {
+    let record = film({ id: 5, name: 'Dune', rating: 5, version: 1 })
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, listBytes([record], 1)),
+      'PATCH /record/5': (route) => {
+        record = film({ ...record, rating: 2, version: record.version + 1 })
+        return fulfillProto(route, recordBytes(record))
+      },
+    })
+
+    await page.goto('/list/1')
+    const row = page.getByRole('row', { name: /Dune/ })
+    await row.hover()
+    await row.getByRole('button', { name: 'Edit rating' }).click()
+    await row.getByRole('combobox', { name: 'rating' }).selectOption('2')
+    await row.getByRole('button', { name: 'Save' }).click()
+
+    await expect(row.getByLabel('Rating 2 of 5')).toBeVisible()
   })
 
   test('deletes a record after confirmation', async ({ page }) => {

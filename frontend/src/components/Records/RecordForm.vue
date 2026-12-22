@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { reactive } from 'vue'
 
-import type { RecordPatchInput } from '@/api/records'
+import type { RecordUpdateInput } from '@/api/records'
 import type { Record as FilmRecord } from '@/gen/record'
 import { fromDateInputValue, toDateInputValue } from '@/utils/datetime'
 
 const props = defineProps<{ record: FilmRecord; submitting?: boolean }>()
-const emit = defineEmits<{ submit: [patch: RecordPatchInput]; cancel: [] }>()
+const emit = defineEmits<{ submit: [input: RecordUpdateInput]; cancel: [] }>()
 
 const form = reactive({
   name: props.record.name,
@@ -18,9 +18,12 @@ const form = reactive({
 const ratings = [5, 4, 3, 2, 1, 0]
 
 function submit(): void {
+  const date = fromDateInputValue(form.date)
+  if (!date) return
+
   emit('submit', {
     name: form.name.trim(),
-    date: fromDateInputValue(form.date),
+    date,
     rating: form.rating,
     description: form.description,
     version: props.record.version,
@@ -55,13 +58,13 @@ function submit(): void {
       <textarea v-model="form.description" name="description" rows="6" maxlength="10000" />
     </label>
 
-    <div class="row">
-      <div class="col-6">
-        <button type="submit" :aria-busy="submitting" :disabled="submitting">Save</button>
-      </div>
-      <div class="col-6">
-        <button type="button" class="secondary outline" @click="emit('cancel')">Cancel</button>
-      </div>
+    <div role="group">
+      <button class="btn btn-primary" type="submit" :aria-busy="submitting" :disabled="submitting">
+        Save
+      </button>
+      <button type="button" class="btn btn-secondary btn-outline" @click="emit('cancel')">
+        Cancel
+      </button>
     </div>
   </form>
 </template>
