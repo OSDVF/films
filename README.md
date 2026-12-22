@@ -55,6 +55,7 @@ DATABASE_URL=postgres://films:films@localhost:5433/films   # host-mode backend D
 ADDR=127.0.0.1:8081 # host-mode backend bind address
 VITE_API_URL=http://localhost:8081  # where the frontend finds the API
 MAX_STATISTICS_MONTHS=12       # statistics range width (backend and frontend)
+MAX_RATING=5                  # highest rating ("stars"), backend and frontend
 
 DEFAULT_ADMIN_LOGIN=admin           # seeded at startup if this user is missing
 DEFAULT_ADMIN_PASSWORD=choose-one   # stored only as an Argon2id hash
@@ -129,7 +130,7 @@ message Record {
   int64 id = 1;                        // server-assigned
   string name = 2;
   google.protobuf.Timestamp date = 3;  // when the film was watched
-  int32 rating = 4;                    // 0..5
+  int32 rating = 4;                    // 0..MAX_RATING (default 5)
   string description = 5;             // free-form notes
 }
 
@@ -167,13 +168,13 @@ record changed in the meantime, and `400` when the version is missing.
 `GET /statistics` takes `from` and `to` (`YYYY-MM`, both inclusive, at most 12
 months apart). Every month in the range is returned, oldest first, zero-filled
 when nothing was watched; each entry carries the rating histogram (index =
-rating 0..5), the number of films and the average rating.
+rating 0..MAX_RATING), the number of films and the average rating.
 
 Failures return the matching HTTP status with an `ErrorResponse` protobuf body:
 
 | status | meaning                                                                 |
 | ------ | ----------------------------------------------------------------------- |
-| `400`  | Invalid payload: bad field value, rating outside 0–5, missing `version`, bad month/range, … |
+| `400`  | Invalid payload: bad field value, rating outside the configured range, missing `version`, bad month/range, … |
 | `401`  | Missing or invalid credentials                                          |
 | `403`  | Disallowed `Host` header                                                |
 | `404`  | Unknown record id                                                       |

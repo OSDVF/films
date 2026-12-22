@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 
 import RatingStars from '@/components/Common/RatingStars.vue'
 import { formatDate, fromDateInputValue } from '@/utils/datetime'
+import { MAX_RATING, RATING_VALUES, USE_STAR_SELECT } from '@/utils/rating'
 
 /**
  * A value that turns into an input in place.
@@ -123,17 +124,28 @@ async function submit(): Promise<void> {
       :style="{ width: type === 'textarea' ? '100%' : 'auto' }"
     >
       <select
-        v-if="type === 'rating'"
+        v-if="type === 'rating' && USE_STAR_SELECT"
         ref="input"
         v-model="draft"
         :aria-label="label"
         @keydown.esc="cancel"
         @keydown.enter.prevent="submit"
       >
-        <option v-for="rating in [5, 4, 3, 2, 1, 0]" :key="rating" :value="String(rating)">
-          {{ rating }} ★
+        <option v-for="value in RATING_VALUES" :key="value" :value="String(value)">
+          {{ value }} ★
         </option>
       </select>
+      <input
+        v-else-if="type === 'rating'"
+        ref="input"
+        v-model="draft"
+        type="number"
+        min="0"
+        :max="MAX_RATING"
+        :aria-label="label"
+        @keydown.esc="cancel"
+        @keydown.enter.prevent="submit"
+      />
       <textarea
         v-else-if="type === 'textarea'"
         ref="input"

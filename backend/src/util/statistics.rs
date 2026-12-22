@@ -7,26 +7,26 @@ use crate::{
     util::month::YearMonth,
 };
 
-/// Number of rating buckets (0..=5).
-pub const RATING_BUCKETS: usize = 6;
-
 /// Aggregate per-month statistics for the inclusive range `from..=to`.
 ///
+/// The histogram has `max_rating + 1` buckets (one per rating 0..=max).
 /// Months without rows are present with zeroes; rows outside the range are
-/// ignored. Ratings outside 0..=5 (legacy data) are clamped into the
+/// ignored. Ratings outside 0..=max (legacy data) are clamped into the
 /// histogram but still count towards the average and total.
 pub fn monthly_statistics(
     from: YearMonth,
     to: YearMonth,
+    max_rating: i32,
     rows: impl IntoIterator<Item = (DateTime<Utc>, i32)>,
 ) -> StatisticsResponse {
+    let buckets = usize::try_from(max_rating.max(0)).unwrap_or(0) + 1;
     let mut months = Vec::new();
     let mut month = from;
     loop {
         months.push(MonthlyStatistics {
             month: month.to_string(),
             total: 0,
-            rating_histogram: vec![0; RATING_BUCKETS],
+            rating_histogram: vec![0; buckets],
             average_rating: 0.0,
         });
         if month == to {
@@ -50,7 +50,7 @@ pub fn monthly_statistics(
         let bucket = &mut months[index];
         bucket.total += 1;
         rating_sums[index] += i64::from(rating);
-        let slot = rating.clamp(0, (RATING_BUCKETS - 1) as i32) as usize;
+        let slot = rating.clamp(0, max_rating) as usize;
         bucket.rating_histogram[slot] += 1;
     }
 

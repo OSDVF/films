@@ -11,7 +11,7 @@ fn month(value: &str) -> YearMonth {
 
 #[test]
 fn zero_fills_months_without_rows() {
-    let stats = monthly_statistics(month("2026-01"), month("2026-03"), []);
+    let stats = monthly_statistics(month("2026-01"), month("2026-03"), 5, []);
     assert_eq!(stats.months.len(), 3);
     assert_eq!(
         stats
@@ -23,7 +23,7 @@ fn zero_fills_months_without_rows() {
     );
     for bucket in &stats.months {
         assert_eq!(bucket.total, 0);
-        assert_eq!(bucket.rating_histogram, [0; RATING_BUCKETS]);
+        assert_eq!(bucket.rating_histogram, [0; 6]);
         assert_eq!(bucket.average_rating, 0.0);
     }
     assert_eq!(stats.total, 0);
@@ -35,6 +35,7 @@ fn buckets_rows_by_month_and_rating() {
     let stats = monthly_statistics(
         month("2026-01"),
         month("2026-02"),
+        5,
         [
             (at(2026, 1, 2), 5),
             (at(2026, 1, 20), 3),
@@ -65,6 +66,7 @@ fn month_boundaries_are_inclusive_exclusive() {
     let stats = monthly_statistics(
         month("2026-01"),
         month("2026-01"),
+        5,
         [
             // Last instant of the month: included.
             (Utc.with_ymd_and_hms(2026, 1, 31, 23, 59, 59).unwrap(), 5),
@@ -82,6 +84,7 @@ fn out_of_range_ratings_are_clamped_in_the_histogram() {
     let stats = monthly_statistics(
         month("2026-01"),
         month("2026-01"),
+        5,
         [(at(2026, 1, 1), 9), (at(2026, 1, 1), -3)],
     );
 
@@ -93,7 +96,26 @@ fn out_of_range_ratings_are_clamped_in_the_histogram() {
 
 #[test]
 fn supports_a_full_year() {
-    let stats = monthly_statistics(month("2026-01"), month("2026-12"), []);
+    let stats = monthly_statistics(month("2026-01"), month("2026-12"), 5, []);
     assert_eq!(stats.months.len(), 12);
     assert_eq!(stats.months[11].month, "2026-12");
+}
+
+#[test]
+fn histogram_follows_the_configured_max_rating() {
+    let stats = monthly_statistics(
+        month("2026-01"),
+        month("2026-01"),
+        8,
+        [
+            (at(2026, 1, 1), 8),
+            (at(2026, 1, 2), 0),
+            (at(2026, 1, 3), 4),
+        ],
+    );
+
+    assert_eq!(stats.months[0].rating_histogram.len(), 9);
+    assert_eq!(stats.months[0].rating_histogram[8], 1);
+    assert_eq!(stats.months[0].rating_histogram[4], 1);
+    assert_eq!(stats.months[0].rating_histogram[0], 1);
 }

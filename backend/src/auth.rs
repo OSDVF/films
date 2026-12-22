@@ -59,6 +59,8 @@ pub struct AppState {
     pub enable_basic_auth: bool,
     /// Widest accepted statistics range (`MAX_STATISTICS_MONTHS`).
     pub max_statistics_months: i64,
+    /// Highest accepted rating (`MAX_RATING`).
+    pub max_rating: i32,
 }
 
 #[derive(Clone)]

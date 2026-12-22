@@ -100,9 +100,9 @@ fn openapi_documents_record_api() {
     );
 
     // Swagger UI shows the range next to the field; the text comes from
-    // the `// Rating from 0 to 5.` comment in record.proto.
+    // the rating comment in record.proto.
     assert_eq!(
         schemas["Record"]["properties"]["rating"]["description"],
-        "Rating from 0 to 5."
+        "Rating from 0 to the configured maximum (`MAX_RATING`, default 5)."
     );
 }

@@ -4,6 +4,7 @@ import { onMounted, reactive, ref } from 'vue'
 import type { RecordUpdateInput } from '@/api/records'
 import type { Record as WatchRecord } from '@/gen/record'
 import { fromDateInputValue, toDateInputValue } from '@/utils/datetime'
+import { MAX_RATING, RATING_VALUES, USE_STAR_SELECT } from '@/utils/rating'
 
 const props = withDefaults(
   defineProps<{
@@ -24,7 +25,6 @@ const form = reactive({
   description: props.record.description,
 })
 
-const ratings = [5, 4, 3, 2, 1, 0]
 
 const nameInput = ref<HTMLInputElement | null>(null)
 const dateInput = ref<HTMLInputElement | null>(null)
@@ -69,11 +69,19 @@ function submit(): void {
       </label>
       <label class="col-12 col-md-6">
         Rating
-        <select v-model.number="form.rating" name="rating">
-          <option v-for="value in ratings" :key="value" :value="value">
+        <select v-if="USE_STAR_SELECT" v-model.number="form.rating" name="rating">
+          <option v-for="value in RATING_VALUES" :key="value" :value="value">
             {{ value }} {{ '★'.repeat(value) || '–' }}
           </option>
         </select>
+        <input
+          v-else
+          v-model.number="form.rating"
+          name="rating"
+          type="number"
+          min="0"
+          :max="MAX_RATING"
+        />
       </label>
     </div>
 

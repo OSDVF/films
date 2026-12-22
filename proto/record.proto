@@ -12,7 +12,7 @@ message Record {
   string name = 2;
   // When the film was watched.
   google.protobuf.Timestamp date = 3;
-  // Rating from 0 to 5.
+  // Rating from 0 to the configured maximum (`MAX_RATING`, default 5).
   int32 rating = 4;
   // Free-form notes about the film.
   string description = 5;

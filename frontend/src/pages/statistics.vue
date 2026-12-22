@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import MonthPicker from '@/components/Common/MonthPicker.vue'
 import { getStatistics } from '@/api/statistics'
 import type { MonthlyStatistics, StatisticsResponse } from '@/gen/statistics'
+import { MAX_RATING, ratingColor } from '@/utils/rating'
 import {
   currentMonth,
   formatMonth,
@@ -105,17 +106,10 @@ function shift(delta: number): void {
 
 // --- chart -------------------------------------------------------------------
 
-/** Colors for ratings 0..5, using the Mucss theme variables. */
-const RATING_COLORS = [
-  'var(--mu-contrast-background)',
-  'var(--mu-error-background)',
-  'var(--mu-warning-background)',
-  'var(--mu-info-background)',
-  'var(--mu-primary-background)',
-  'var(--mu-success-background)',
-]
-
-const legend = RATING_COLORS.map((color, rating) => ({ rating, color })).reverse()
+const legend = Array.from(
+  { length: MAX_RATING + 1 },
+  (_, rating) => ({ rating, color: ratingColor(rating) }),
+).reverse()
 
 /** Tallest month, so all bars share one scale. */
 const maxTotal = computed(() =>
@@ -130,8 +124,8 @@ const axisTicks = computed(() => {
   return Array.from({ length: 5 }, (_, index) => Math.round(max * (1 - index / 4)))
 })
 
-/** Right-axis ticks: the 0..5 rating scale of the average line. */
-const ratingTicks = [5, 4, 3, 2, 1, 0]
+/** Right-axis ticks: the rating scale of the average line. */
+const ratingTicks = Array.from({ length: MAX_RATING + 1 }, (_, index) => MAX_RATING - index)
 
 /**
  * SVG path of the monthly average rating (0..5), one point per non-empty
@@ -150,7 +144,7 @@ const averagePath = computed(() => {
       return
     }
     const x = ((index + 0.5) / width) * 100
-    const y = 100 - (month.averageRating / 5) * 100
+    const y = 100 - (month.averageRating / MAX_RATING) * 100
     path += `${penDown ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)} `
     penDown = true
   })
@@ -167,7 +161,7 @@ function segments(month: MonthlyStatistics): {
     .map((count, rating) => ({
       rating,
       count,
-      color: RATING_COLORS[rating] ?? 'var(--mu-secondary-background)',
+      color: ratingColor(rating),
     }))
     .filter((segment) => segment.count > 0)
     .map((segment) => ({ ...segment, height: (segment.count / maxTotal.value) * 100 }))
@@ -195,7 +189,12 @@ function monthLabel(value: string, index: number): string {
   <div class="row">
     <div class="col-12 col-md-6">
       <div role="group">
-        <button type="button" class="secondary col-1" @click="shift(-1)">
+        <button
+          type="button"
+          class="secondary col-1"
+          aria-label="Previous month"
+          @click="shift(-1)"
+        >
           <i-mdi-chevron-left />
         </button>
         <MonthPicker :month="range.from" @select="setFrom" />
@@ -204,7 +203,12 @@ function monthLabel(value: string, index: number): string {
     <div class="col-12 col-md-6">
       <div role="group">
         <MonthPicker :month="range.to" @select="setTo" />
-        <button type="button" class="secondary col-1" @click="shift(1)">
+        <button
+          type="button"
+          class="secondary col-1"
+          aria-label="Next month"
+          @click="shift(1)"
+        >
           <i-mdi-chevron-right />
         </button>
       </div>
@@ -261,7 +265,7 @@ function monthLabel(value: string, index: number): string {
               <span
                 v-if="month.total > 0"
                 class="chart__point"
-                :style="{ bottom: `${(month.averageRating / 5) * 100}%` }"
+                :style="{ bottom: `${(month.averageRating / MAX_RATING) * 100}%` }"
                 :title="`average ${month.averageRating.toFixed(1)}`"
               />
             </span>

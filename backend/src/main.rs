@@ -43,7 +43,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
 
     let db = connect_with_retry(&config.database_url).await?;
-    schema::ensure(&db).await?;
+    schema::ensure(&db, config.max_rating).await?;
     auth::seed_admin(
         &db,
         config.admin_login.as_deref(),
@@ -68,6 +68,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }),
         enable_basic_auth: config.enable_basic_auth,
         max_statistics_months: config.max_statistics_months,
+        max_rating: config.max_rating,
     };
     let request_limiter = Arc::new(RateLimiter::new(
         config.rate_limit_per_minute,

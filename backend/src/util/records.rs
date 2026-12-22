@@ -39,25 +39,21 @@ impl From<Record> for RecordMinified {
 }
 
 /// A full `Record` payload (POST/PUT), validated into an insert/update model.
-impl TryFrom<Record> for ActiveModel {
-    type Error = AppError;
+pub fn to_active_model(record: Record, max_rating: i32) -> Result<ActiveModel, AppError> {
+    let date = record
+        .date
+        .as_ref()
+        .map(timestamp_to_chrono)
+        .transpose()?
+        .ok_or_else(|| AppError::BadRequest("date is required".into()))?;
 
-    fn try_from(record: Record) -> Result<Self, Self::Error> {
-        let date = record
-            .date
-            .as_ref()
-            .map(timestamp_to_chrono)
-            .transpose()?
-            .ok_or_else(|| AppError::BadRequest("date is required".into()))?;
-
-        Ok(ActiveModel {
-            name: Set(validate_name(record.name)?),
-            date: Set(date),
-            rating: Set(validate_rating(record.rating)?),
-            description: Set(validate_description(record.description)?),
-            ..Default::default()
-        })
-    }
+    Ok(ActiveModel {
+        name: Set(validate_name(record.name)?),
+        date: Set(date),
+        rating: Set(validate_rating(record.rating, max_rating)?),
+        description: Set(validate_description(record.description)?),
+        ..Default::default()
+    })
 }
 
 pub fn validate_name(name: String) -> Result<String, AppError> {
@@ -77,10 +73,10 @@ pub fn validate_name(name: String) -> Result<String, AppError> {
     Ok(name)
 }
 
-pub fn validate_rating(rating: i32) -> Result<i32, AppError> {
-    if !(0..=5).contains(&rating) {
+pub fn validate_rating(rating: i32, max_rating: i32) -> Result<i32, AppError> {
+    if !(0..=max_rating).contains(&rating) {
         return Err(AppError::BadRequest(format!(
-            "rating must be between 0 and 5, got {rating}"
+            "rating must be between 0 and {max_rating}, got {rating}"
         )));
     }
     Ok(rating)

@@ -44,6 +44,8 @@ pub struct Config {
     pub enable_basic_auth: bool,
     /// Widest accepted range of the statistics endpoint (`MAX_STATISTICS_MONTHS`).
     pub max_statistics_months: i64,
+    /// Highest accepted rating (`MAX_RATING`, default 5).
+    pub max_rating: i32,
     pub rate_limit_per_minute: u32,
     pub auth_failure_limit: u32,
     pub auth_failure_window: Duration,
@@ -71,6 +73,7 @@ impl std::fmt::Debug for Config {
             .field("cookie_secure", &self.cookie_secure)
             .field("enable_basic_auth", &self.enable_basic_auth)
             .field("max_statistics_months", &self.max_statistics_months)
+            .field("max_rating", &self.max_rating)
             .field("rate_limit_per_minute", &self.rate_limit_per_minute)
             .field("auth_failure_limit", &self.auth_failure_limit)
             .field("auth_failure_window", &self.auth_failure_window)
@@ -130,6 +133,7 @@ impl Config {
             cookie_secure: parse_bool("COOKIE_SECURE", true)?,
             enable_basic_auth: parse_bool("ENABLE_BASIC_AUTH", false)?,
             max_statistics_months: parse_or("MAX_STATISTICS_MONTHS", 12)?,
+            max_rating: parse_or("MAX_RATING", 5)?,
             rate_limit_per_minute: parse_or("RATE_LIMIT_PER_MINUTE", 120)?,
             auth_failure_limit: parse_or("AUTH_FAILURE_LIMIT", 10)?,
             auth_failure_window: Duration::from_secs(parse_or("AUTH_FAILURE_WINDOW_SECS", 300)?),
@@ -152,6 +156,11 @@ impl Config {
         }
         if self.max_statistics_months < 1 {
             return Err(ConfigError::new("MAX_STATISTICS_MONTHS must be > 0"));
+        }
+        // The rating is a small "stars" scale; the cap keeps the histogram,
+        // legend and star rendering usable.
+        if !(1..=10).contains(&self.max_rating) {
+            return Err(ConfigError::new("MAX_RATING must be between 1 and 10"));
         }
         if self.rate_limit_per_minute == 0 {
             return Err(ConfigError::new("RATE_LIMIT_PER_MINUTE must be > 0"));

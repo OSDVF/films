@@ -28,7 +28,7 @@ use crate::{
     },
     util::{
         month::YearMonth,
-        records::{validate_description, validate_name, validate_rating},
+        records::{to_active_model, validate_description, validate_name, validate_rating},
         statistics::monthly_statistics,
         time::timestamp_to_chrono,
     },
@@ -267,7 +267,7 @@ async fn statistics(
 
     Ok(api_response(
         StatusCode::OK,
-        monthly_statistics(from, to, rows),
+        monthly_statistics(from, to, state.max_rating, rows),
     ))
 }
 
@@ -306,7 +306,9 @@ async fn create(
     State(state): State<AppState>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
-    let model = ActiveModel::try_from(payload)?.insert(&state.db).await?;
+    let model = to_active_model(payload, state.max_rating)?
+        .insert(&state.db)
+        .await?;
 
     Ok(api_response(StatusCode::CREATED, Record::from(model)))
 }
@@ -334,7 +336,7 @@ async fn update(
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
     let expected = require_version(payload.version)?;
-    let mut active = ActiveModel::try_from(payload)?;
+    let mut active = to_active_model(payload, state.max_rating)?;
     active.version = Set(next_version(expected)?);
 
     let model = Records::update_many()
@@ -390,7 +392,7 @@ async fn partial_update(
     // `UPDATE ... RETURNING` applies the patch and yields the merged row.
     // Columns the patch leaves alone keep their stored values.
     let mut active: ActiveModel = Default::default();
-    apply_patch(&mut active, patch)?;
+    apply_patch(&mut active, patch, state.max_rating)?;
     active.version = Set(next_version(expected)?);
 
     let model = Records::update_many()
@@ -489,7 +491,11 @@ fn is_empty_patch(patch: &RecordPatch) -> bool {
 }
 
 /// Copy the fields set in a `RecordPatch` onto `active`, validating them.
-fn apply_patch(active: &mut ActiveModel, patch: RecordPatch) -> Result<(), AppError> {
+fn apply_patch(
+    active: &mut ActiveModel,
+    patch: RecordPatch,
+    max_rating: i32,
+) -> Result<(), AppError> {
     if let Some(name) = patch.name {
         active.name = Set(validate_name(name)?);
     }
@@ -497,7 +503,7 @@ fn apply_patch(active: &mut ActiveModel, patch: RecordPatch) -> Result<(), AppEr
         active.date = Set(timestamp_to_chrono(date)?);
     }
     if let Some(rating) = patch.rating {
-        active.rating = Set(validate_rating(rating)?);
+        active.rating = Set(validate_rating(rating, max_rating)?);
     }
     if let Some(description) = patch.description {
         active.description = Set(validate_description(description)?);

@@ -17,7 +17,6 @@ declare module 'vue' {
     IMdiChartBar: typeof import('~icons/mdi/chart-bar')['default']
     IMdiChevronLeft: typeof import('~icons/mdi/chevron-left')['default']
     IMdiChevronRight: typeof import('~icons/mdi/chevron-right')['default']
-    IMdiFilm: typeof import('~icons/mdi/film')['default']
     IMdiLogout: typeof import('~icons/mdi/logout')['default']
     IMdiMovie: typeof import('~icons/mdi/movie')['default']
     IMdiMovieStar: typeof import('~icons/mdi/movie-star')['default']

@@ -14,12 +14,20 @@ fn name_validation() {
 #[test]
 fn rating_validation() {
     for rating in 0..=5 {
-        assert!(validate_rating(rating).is_ok());
+        assert!(validate_rating(rating, 5).is_ok());
     }
-    assert!(validate_rating(-1).is_err());
-    assert!(validate_rating(6).is_err());
-    assert!(validate_rating(i32::MIN).is_err());
-    assert!(validate_rating(i32::MAX).is_err());
+    assert!(validate_rating(-1, 5).is_err());
+    assert!(validate_rating(6, 5).is_err());
+    assert!(validate_rating(i32::MIN, 5).is_err());
+    assert!(validate_rating(i32::MAX, 5).is_err());
+
+    // The ceiling is configurable.
+    for rating in 0..=8 {
+        assert!(validate_rating(rating, 8).is_ok());
+    }
+    assert!(validate_rating(9, 8).is_err());
+    assert!(validate_rating(5, 1).is_err());
+    assert!(validate_rating(0, 1).is_ok());
 }
 
 #[test]

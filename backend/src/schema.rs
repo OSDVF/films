@@ -11,7 +11,7 @@ use sea_orm::{ConnectionTrait, DatabaseConnection, DbErr, Schema};
 
 use crate::entity::{records, users};
 
-pub async fn ensure(db: &DatabaseConnection) -> Result<(), DbErr> {
+pub async fn ensure(db: &DatabaseConnection, max_rating: i32) -> Result<(), DbErr> {
     let schema = Schema::new(db.get_database_backend());
 
     for mut statement in [
@@ -25,6 +25,19 @@ pub async fn ensure(db: &DatabaseConnection) -> Result<(), DbErr> {
     for statement in HARDENING {
         db.execute_unprepared(statement).await?;
     }
+
+    // The rating ceiling comes from MAX_RATING, so the constraint is
+    // recreated whenever it changes. NOT VALID keeps pre-existing rows
+    // untouched while enforcing the limit for every new row. `max_rating` is
+    // a validated integer, never user input.
+    db.execute_unprepared("ALTER TABLE records DROP CONSTRAINT IF EXISTS records_rating_check")
+        .await?;
+    db.execute_unprepared(&format!(
+        "ALTER TABLE records ADD CONSTRAINT records_rating_check \
+         CHECK (rating >= 0 AND rating <= {max_rating}) NOT VALID"
+    ))
+    .await?;
+
     Ok(())
 }
 
@@ -38,12 +51,6 @@ pub async fn ensure(db: &DatabaseConnection) -> Result<(), DbErr> {
 /// `ADD CONSTRAINT IF NOT EXISTS`); the constraints are `NOT VALID` so they
 /// are enforced for every new row without failing on pre-existing data.
 const HARDENING: &[&str] = &[
-    r#"DO $$
-       BEGIN
-         ALTER TABLE records ADD CONSTRAINT records_rating_check
-           CHECK (rating >= 0 AND rating <= 5) NOT VALID;
-       EXCEPTION WHEN duplicate_object THEN NULL;
-       END $$"#,
     r#"DO $$
        BEGIN
          ALTER TABLE records ADD CONSTRAINT records_name_length_check

@@ -12,4 +12,9 @@ interface ImportMetaEnv {
    * Optional; defaults to 12. Shared with the backend.
    */
   readonly MAX_STATISTICS_MONTHS?: string
+  /**
+   * Highest rating value, shared with the backend (`MAX_RATING`).
+   * Optional; defaults to 5.
+   */
+  readonly MAX_RATING?: string
 }

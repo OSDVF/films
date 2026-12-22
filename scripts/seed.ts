@@ -4,9 +4,9 @@
  *   bun run seed [count] [seed]
  *
  * `count` defaults to 50 (max 10000); `seed` defaults to a random value and is
- * printed so a run can be reproduced. Writes to `DATABASE_URL` (Bun loads the
- * repository root .env), or to the docker compose database when no host
- * `psql` is available.
+ * printed so a run can be reproduced. Ratings span `0..MAX_RATING` (default 5).
+ * Writes to `DATABASE_URL` (Bun loads the repository root .env), or to the
+ * docker compose database when no host `psql` is available.
  */
 
 const count = Number.parseInt(process.argv[2] ?? '50', 10)
@@ -78,6 +78,12 @@ const NOTES = [
 const DAY = 86_400_000
 const SPREAD_DAYS = 548 // ~18 months, so several month buckets are filled.
 
+/** Highest rating, mirroring the backend's MAX_RATING (default 5). */
+const MAX_RATING = (() => {
+  const value = Number.parseInt(process.env.MAX_RATING ?? '', 10)
+  return Number.isInteger(value) && value > 0 ? value : 5
+})()
+
 interface SeedRecord {
   name: string
   date: string
@@ -88,7 +94,7 @@ interface SeedRecord {
 const records: SeedRecord[] = Array.from({ length: count }, () => ({
   name: `${pick(TITLES)}${pick(EDITIONS)}`,
   date: new Date(Date.now() - Math.floor(rng() * SPREAD_DAYS) * DAY).toISOString(),
-  rating: Math.floor(rng() * 6),
+  rating: Math.floor(rng() * (MAX_RATING + 1)),
   description: rng() < 0.5 ? '' : pick(NOTES),
 }))
 
