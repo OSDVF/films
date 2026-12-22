@@ -14,7 +14,7 @@ const page = computed(() => {
   return Number.isFinite(value) && value > 0 ? value : 1
 })
 
-const { records, total, totalPages, loading, error } = useRecordPage({ page })
+const { records, total, totalPages, loading, error, clearError } = useRecordPage({ page })
 
 // The page picker lives in a popup between the prev/next arrows.
 const pageMenu = ref<HTMLDetailsElement | null>(null)
@@ -43,7 +43,13 @@ function openPage(): void {
     <p>{{ total }} films recorded</p>
   </hgroup>
 
-  <RecordList :records="records" :loading="loading" :error="error" create-href="/create" />
+  <RecordList
+    :records="records"
+    :loading="loading"
+    :error="error"
+    create-href="/create"
+    @dismiss-error="clearError"
+  />
 
   <nav aria-label="Pagination">
     <ul class="pagination">

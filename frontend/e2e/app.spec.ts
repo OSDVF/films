@@ -46,6 +46,20 @@ test.describe('dashboard', () => {
 })
 
 test.describe('records list', () => {
+  test('dismissing an error restores the list', async ({ page }) => {
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, errorBytes('boom'), 500),
+    })
+
+    await page.goto('/list/1')
+    await expect(page.locator('.alert')).toContainText('boom')
+
+    await page.getByRole('button', { name: 'Close' }).click()
+    await expect(page.locator('.alert')).toHaveCount(0)
+    // Back to the normal (empty) list, with its create row.
+    await expect(page.getByRole('button', { name: 'Add record' })).toBeVisible()
+  })
+
   test('navigates with the arrows and the page picker', async ({ page }) => {
     await mockApi(page, {
       'GET /record': (route, url) => {

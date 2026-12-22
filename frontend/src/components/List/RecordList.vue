@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import RecordRow from '@/components/List/RecordRow.vue'
 import type { RecordMinified } from '@/gen/record'
 
@@ -13,13 +14,13 @@ withDefaults(
   }>(),
   { loading: false, error: null, emptyText: 'No records yet.' },
 )
+
+const emit = defineEmits<{ dismissError: [] }>()
 </script>
 
 <template>
   <p v-if="loading"><span class="spinner"></span> Loading…</p>
-  <div v-else-if="error" class="alert alert-error">
-    <p>{{ error }}</p>
-  </div>
+  <ErrorAlert v-else-if="error" :message="error" @dismiss="emit('dismissError')" />
   <table v-else-if="records.length || createHref" class="table-striped table-hover">
     <thead>
       <tr>

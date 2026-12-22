@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import InlineEdit from '@/components/Common/InlineEdit.vue'
 import type { RecordPatchInput } from '@/api/records'
 import type { Record as WatchRecord } from '@/gen/record'
@@ -99,7 +100,7 @@ async function remove(): Promise<void> {
         <h3>Delete record</h3>
         <p>Delete “{{ record.name }}”? This cannot be undone.</p>
 
-        <div v-if="store.error" class="alert alert-error"><p>{{ store.error }}</p></div>
+        <ErrorAlert v-if="store.error" :message="store.error" @dismiss="store.clearError()" />
 
         <footer>
           <button class="btn btn-outline btn-secondary" @click="deleteDialog?.close()">

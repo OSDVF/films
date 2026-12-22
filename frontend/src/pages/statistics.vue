@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import MonthPicker from '@/components/Common/MonthPicker.vue'
 import { getStatistics } from '@/api/statistics'
 import type { MonthlyStatistics, StatisticsResponse } from '@/gen/statistics'
@@ -216,9 +217,7 @@ function monthLabel(value: string, index: number): string {
   </div>
 
   <p v-if="loading"><span class="spinner"></span> Loading…</p>
-  <div v-else-if="error" class="alert alert-error">
-    <p>{{ error }}</p>
-  </div>
+  <ErrorAlert v-else-if="error" :message="error" @dismiss="error = null" />
 
   <template v-else-if="stats">
     <article>

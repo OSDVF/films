@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import RecordForm from '@/components/Records/RecordForm.vue'
 import type { RecordUpdateInput } from '@/api/records'
 import { useRecordsStore } from '@/stores/records'
@@ -65,5 +66,5 @@ async function create(input: RecordUpdateInput): Promise<void> {
     @cancel="router.push('/list/1')"
   />
 
-  <div v-if="store.error" class="alert alert-error"><p>{{ store.error }}</p></div>
+  <ErrorAlert v-if="store.error" :message="store.error" @dismiss="store.clearError()" />
 </template>

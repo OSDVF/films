@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AppLayout: typeof import('./src/components/Layout/AppLayout.vue')['default']
+    ErrorAlert: typeof import('./src/components/Common/ErrorAlert.vue')['default']
     IMdiArrowLeft: typeof import('~icons/mdi/arrow-left')['default']
     IMdiCalendar: typeof import('~icons/mdi/calendar')['default']
     IMdiChartBar: typeof import('~icons/mdi/chart-bar')['default']

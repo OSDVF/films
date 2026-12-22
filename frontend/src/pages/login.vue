@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const auth = useAuthStore()
@@ -45,9 +46,7 @@ async function submit(): Promise<void> {
         />
       </label>
 
-      <div v-if="auth.error" class="alert alert-error">
-        <p>{{ auth.error }}</p>
-      </div>
+      <ErrorAlert v-if="auth.error" :message="auth.error" @dismiss="auth.clearError()" />
 
       <button
         class="btn btn-primary"

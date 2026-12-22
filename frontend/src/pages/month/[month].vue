@@ -20,7 +20,10 @@ const page = computed(() => {
   return Number.isFinite(value) && value > 0 ? value : 1
 })
 
-const { records, total, totalPages, loading, error } = useRecordPage({ page, month })
+const { records, total, totalPages, loading, error, clearError } = useRecordPage({
+  page,
+  month,
+})
 
 function openMonth(value: string): void {
   if (isValidMonth(value)) {
@@ -59,6 +62,7 @@ function pageLink(target: number): string {
     :error="error"
     empty-text="No films watched this month."
     :create-href="validMonth ? `/create?month=${month}` : '/create'"
+    @dismiss-error="clearError"
   />
 
   <nav v-if="totalPages > 1" aria-label="Pagination">

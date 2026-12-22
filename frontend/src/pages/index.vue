@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { getStatistics } from '@/api/statistics'
+import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import RatingHistogram from '@/components/Common/RatingHistogram.vue'
 import RecordList from '@/components/List/RecordList.vue'
 import type { MonthlyStatistics } from '@/gen/statistics'
@@ -66,10 +67,9 @@ const monthAverage = computed(() =>
     <article class="col-12 col-md-4">
       <header>Ratings this month</header>
       <p v-if="statsLoading"><span class="spinner"></span> Loading…</p>
-      <div v-else-if="statsError" class="alert alert-error">
-        <p>{{ statsError }}</p>
-      </div>
+      <ErrorAlert v-else-if="statsError" :message="statsError" @dismiss="statsError = null" />
       <RatingHistogram v-else-if="stats" :histogram="stats.ratingHistogram" />
+      <p v-else><em>No statistics available.</em></p>
     </article>
   </div>
 
@@ -79,5 +79,6 @@ const monthAverage = computed(() =>
     :loading="store.loading"
     :error="store.error"
     empty-text="No films recorded yet."
+    @dismiss-error="store.clearError()"
   />
 </template>

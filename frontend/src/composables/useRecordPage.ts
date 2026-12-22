@@ -33,5 +33,6 @@ export function useRecordPage({ page, month, pageSize = 20 }: RecordPageOptions)
     totalPages: computed(() => Math.max(1, store.totalPages)),
     loading: computed(() => store.loading),
     error: computed(() => store.error),
+    clearError: () => store.clearError(),
   }
 }

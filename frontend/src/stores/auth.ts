@@ -47,5 +47,9 @@ export const useAuthStore = defineStore('auth', () => {
     authenticated.value = false
   }
 
-  return { authenticated, loading, error, login, logout, markUnauthenticated }
+  function clearError(): void {
+    error.value = null
+  }
+
+  return { authenticated, loading, error, login, logout, markUnauthenticated, clearError }
 })
