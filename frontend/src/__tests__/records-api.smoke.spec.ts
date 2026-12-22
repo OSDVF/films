@@ -74,7 +74,11 @@ describe.runIf(liveBackend)('records API against the live backend', () => {
     expect(secondPage.page).toBe(2)
     expect(secondPage.pageSize).toBe(5)
 
-    const patched = await patchRecord(created.id, { rating: 2, description: 'patched' })
+    const patched = await patchRecord(created.id, {
+      rating: 2,
+      description: 'patched',
+      version: created.version,
+    })
     expect(patched.rating).toBe(2)
     expect(patched.name).toBe('Smoke Test Film')
     expect(patched.description).toBe('patched')
@@ -84,6 +88,7 @@ describe.runIf(liveBackend)('records API against the live backend', () => {
       date: new Date('2025-02-02T20:30:00Z'),
       rating: 5,
       description: 'replaced',
+      version: patched.version,
     })
     expect(updated.name).toBe('Smoke Test Film II')
     expect(updated.date?.toISOString()).toBe('2025-02-02T20:30:00.000Z')

@@ -20,6 +20,7 @@ impl From<RecordModel> for Record {
             date: Some(chrono_to_timestamp(model.date)),
             rating: model.rating,
             description: model.description,
+            version: model.version,
         }
     }
 }
@@ -32,6 +33,7 @@ impl From<Record> for RecordMinified {
             name: record.name,
             date: record.date,
             rating: record.rating,
+            version: record.version,
         }
     }
 }

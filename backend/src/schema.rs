@@ -56,6 +56,15 @@ const HARDENING: &[&str] = &[
            CHECK (char_length(description) <= 10000) NOT VALID;
        EXCEPTION WHEN duplicate_object THEN NULL;
        END $$"#,
+    // Optimistic concurrency counter (added after the first schema version,
+    // hence the explicit column for already-existing tables).
+    "ALTER TABLE records ADD COLUMN IF NOT EXISTS version BIGINT NOT NULL DEFAULT 1",
+    r#"DO $$
+       BEGIN
+         ALTER TABLE records ADD CONSTRAINT records_version_check
+           CHECK (version >= 1) NOT VALID;
+       EXCEPTION WHEN duplicate_object THEN NULL;
+       END $$"#,
     // Deterministic pagination: `date` alone is not unique.
     "CREATE INDEX IF NOT EXISTS idx_records_date_id ON records (date DESC, id DESC)",
 ];

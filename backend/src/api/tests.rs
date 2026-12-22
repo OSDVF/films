@@ -53,12 +53,12 @@ fn openapi_documents_record_api() {
 
     // The server assigns `id`, so clients need not send it; proto3 omits
     // default-valued fields (`rating` 0, empty `description`), so only
-    // `name` and `date` are genuinely required on the wire.
+    // `name`, `date` and `version` are genuinely required on the wire.
     let required = schemas["Record"]["required"]
         .as_array()
         .expect("Record.required");
     let required: Vec<_> = required.iter().filter_map(|value| value.as_str()).collect();
-    assert_eq!(required, ["name", "date"], "Record.required");
+    assert_eq!(required, ["name", "date", "version"], "Record.required");
 
     let minified_required = schemas["RecordMinified"]["required"]
         .as_array()
@@ -69,7 +69,7 @@ fn openapi_documents_record_api() {
         .collect();
     assert_eq!(
         minified_required,
-        ["name", "date"],
+        ["name", "date", "version"],
         "RecordMinified.required"
     );
 

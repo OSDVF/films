@@ -2,18 +2,24 @@ import { request } from '@/api/client'
 import { DeleteRecordResponse, ListRecordsResponse, Record, RecordPatch } from '@/gen/record'
 
 /**
- * Shape used when creating or fully replacing a record (server assigns `id`).
- * On top of the generated proto {@link Record} type, it has a required `date`
- * and omits the server-assigned `id`.
+ * Shape used when creating a record (the server assigns `id` and `version`).
+ * On top of the generated proto {@link Record} type, it has a required `date`.
  */
-export type RecordInput = Omit<Record, 'id' | 'date'> & { date: Date }
+export type RecordInput = Omit<Record, 'id' | 'date' | 'version'> & { date: Date }
+
+/**
+ * Shape used when fully replacing a record. `version` is the stored version
+ * the update expects (optimistic concurrency).
+ */
+export type RecordUpdateInput = RecordInput & { version: number }
 
 /**
  * Shape used for partial updates; omitted fields are left untouched.
- * Mapped type derived from `Record` (everything except the server-assigned `id`),
- * so it stays in sync with the proto schema automatically.
+ * Mapped type derived from `Record`, so it stays in sync with the proto
+ * schema automatically. `version` is required: it is the stored version the
+ * patch expects (optimistic concurrency).
  */
-export type RecordPatchInput = Partial<Omit<Record, 'id'>>
+export type RecordPatchInput = Partial<Omit<Record, 'id' | 'version'>> & { version: number }
 
 /** Query parameters accepted by {@link listRecords}. */
 export interface ListRecordsParams {
@@ -57,7 +63,7 @@ export function createRecord(input: RecordInput): Promise<Record> {
 /**
  * PUT /record/{id} -- replace a recording entirely.
  */
-export function updateRecord(id: number, input: RecordInput): Promise<Record> {
+export function updateRecord(id: number, input: RecordUpdateInput): Promise<Record> {
   const body = Record.encode(Record.fromPartial({ ...input, id })).finish()
   return request(`/record/${id}`, { method: 'PUT', body }, (bytes) => Record.decode(bytes))
 }

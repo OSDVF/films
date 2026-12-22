@@ -16,6 +16,10 @@ message Record {
   int32 rating = 4;
   // Free-form notes about the film.
   string description = 5;
+  // Server-assigned version, incremented on every update. Ignored on
+  // create; on PUT it is the version the update expects (optimistic
+  // concurrency), and a mismatch returns 409.
+  int64 version = 6;
 }
 
 // Compact projection of Record used by the list endpoint.
@@ -25,6 +29,7 @@ message RecordMinified {
   string name = 2;
   google.protobuf.Timestamp date = 3;
   int32 rating = 4;
+  int64 version = 5;
 }
 
 // Partial update payload for PATCH /record/{id}.
@@ -34,6 +39,8 @@ message RecordPatch {
   optional google.protobuf.Timestamp date = 2;
   optional int32 rating = 3;
   optional string description = 4;
+  // Expected stored version (optimistic concurrency). Required.
+  optional int64 version = 5;
 }
 
 // GET /record

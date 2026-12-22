@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { ApiError } from '@/api/client'
-import type { RecordInput, RecordPatchInput } from '@/api/records'
+import type { RecordInput, RecordPatchInput, RecordUpdateInput } from '@/api/records'
 import {
   createRecord,
   deleteRecord,
@@ -63,7 +63,7 @@ export const useRecordsStore = defineStore('records', () => {
   }
 
   /** Fully replace a recording in the local cache. */
-  async function update(id: number, input: RecordInput): Promise<FilmRecord | null> {
+  async function update(id: number, input: RecordUpdateInput): Promise<FilmRecord | null> {
     let updated: FilmRecord | null = null
     await run(async () => {
       const next = await updateRecord(id, input)

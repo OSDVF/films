@@ -15,6 +15,7 @@ pub enum AppError {
     Unauthorized,
     Forbidden(String),
     NotFound(String),
+    Conflict(String),
     UnsupportedMediaType(String),
     TooManyRequests { retry_after_secs: u64 },
     Internal(String),
@@ -28,6 +29,7 @@ impl std::fmt::Display for AppError {
             AppError::Unauthorized => write!(f, "authentication required"),
             AppError::Forbidden(msg) => write!(f, "{msg}"),
             AppError::NotFound(msg) => write!(f, "{msg}"),
+            AppError::Conflict(msg) => write!(f, "{msg}"),
             AppError::UnsupportedMediaType(msg) => write!(f, "{msg}"),
             AppError::TooManyRequests {
                 retry_after_secs, ..
@@ -56,6 +58,7 @@ impl AppError {
             AppError::Unauthorized => StatusCode::UNAUTHORIZED,
             AppError::Forbidden(_) => StatusCode::FORBIDDEN,
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
+            AppError::Conflict(_) => StatusCode::CONFLICT,
             AppError::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
             AppError::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
             AppError::Internal(_) | AppError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,

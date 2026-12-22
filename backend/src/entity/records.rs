@@ -13,6 +13,9 @@ pub struct Model {
     pub rating: i32,
     #[sea_orm(default_value = "")]
     pub description: String,
+    /// Optimistic-concurrency counter, incremented on every update.
+    #[sea_orm(default_value = 1)]
+    pub version: i64,
     #[sea_orm(default_expr = "Expr::current_timestamp()")]
     pub created_at: DateTimeUtc,
 }

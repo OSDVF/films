@@ -65,6 +65,7 @@ export function film(overrides: Partial<FilmRecord> = {}): FilmRecord {
     date: new Date('2024-03-09T16:00:00Z'),
     rating: 5,
     description: 'A visual masterpiece.',
+    version: 1,
     ...overrides,
   })
 }

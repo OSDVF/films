@@ -156,16 +156,28 @@ message RecordMinified {
 query-string parameters. `name` is limited to 200 characters, `description` to
 10000, and request bodies to 1 MiB.
 
+Updates use optimistic concurrency: every read returns `Record.version`, which
+must be sent back as `version` in the `PUT` body (or `RecordPatch.version` for
+`PATCH`). The server increments it on success, answers `409 Conflict` when the
+record changed in the meantime, and `400` when the version is missing.
+
 `GET /statistics` takes `from` and `to` (`YYYY-MM`, both inclusive, at most 12
 months apart). Every month in the range is returned, oldest first, zero-filled
 when nothing was watched; each entry carries the rating histogram (index =
 rating 0..5), the number of films and the average rating.
 
-Failures return the matching HTTP status with an `ErrorResponse` protobuf body
-(`400` invalid payload/rating outside 0–5, `401` missing or invalid
-credentials, `403` disallowed `Host`, `404` unknown id, `415` unsupported
-content type, `429` rate limited, `500` database error). Database errors are
-logged server-side and returned as a generic message.
+Failures return the matching HTTP status with an `ErrorResponse` protobuf body:
+
+| status | meaning                                                                 |
+| ------ | ----------------------------------------------------------------------- |
+| `400`  | Invalid payload: bad field value, rating outside 0–5, missing `version`, bad month/range, … |
+| `401`  | Missing or invalid credentials                                          |
+| `403`  | Disallowed `Host` header                                                |
+| `404`  | Unknown record id                                                       |
+| `409`  | The record was modified concurrently (stale `version`)                   |
+| `415`  | Unsupported content type                                                |
+| `429`  | Rate limited                                                            |
+| `500`  | Database or internal error — details are logged server-side only         |
 
 ### Security notes
 

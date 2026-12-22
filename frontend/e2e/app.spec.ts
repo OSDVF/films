@@ -102,6 +102,7 @@ test.describe('record page', () => {
           name: 'Arrival (edited)',
           rating: 5,
           description: 'Updated notes.',
+          version: record.version + 1,
         })
         return fulfillProto(route, recordBytes(record))
       },

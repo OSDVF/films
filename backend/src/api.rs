@@ -7,8 +7,8 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set,
+    ActiveModelTrait, ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter,
+    QueryOrder, QuerySelect, Set,
 };
 use serde::Deserialize;
 use utoipa_axum::{router::OpenApiRouter, routes};
@@ -315,7 +315,9 @@ async fn create(
 
 /// Replace a record completely.
 ///
-/// The id comes from the path; an `id` in the body is ignored.
+/// The id comes from the path; an `id` in the body is ignored. `version` must
+/// match the stored version (optimistic concurrency) and is incremented by
+/// the server.
 #[utoipa::path(
     put,
     path = "/record/{id}",
@@ -323,8 +325,9 @@ async fn create(
     request_body = Record,
     responses(
         (status = 200, description = "The updated record.", body = Record),
-        (status = 400, description = "Invalid payload.", body = ErrorResponse),
-        (status = 404, description = "No record with this id.", body = ErrorResponse)
+        (status = 400, description = "Invalid payload or missing version.", body = ErrorResponse),
+        (status = 404, description = "No record with this id.", body = ErrorResponse),
+        (status = 409, description = "The record was modified concurrently.", body = ErrorResponse)
     )
 )]
 async fn update(
@@ -332,22 +335,30 @@ async fn update(
     State(state): State<AuthState>,
     Payload(payload): Payload<Record>,
 ) -> Result<Response, AppError> {
-    let active = ActiveModel {
-        id: Set(id),
-        ..ActiveModel::try_from(payload)?
-    };
+    let expected = require_version(payload.version)?;
+    let mut active = ActiveModel::try_from(payload)?;
+    active.version = Set(next_version(expected)?);
 
-    let model = active.update(&state.db).await.map_err(|err| match err {
-        DbErr::RecordNotUpdated => not_found(id),
-        err => err.into(),
-    })?;
+    let model = Records::update_many()
+        .set(active)
+        .filter(Column::Id.eq(id))
+        .filter(Column::Version.eq(expected))
+        .exec_with_returning(&state.db)
+        .await?
+        .into_iter()
+        .next();
+
+    let Some(model) = model else {
+        return Err(conflict_or_not_found(&state.db, id).await?);
+    };
 
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
 
 /// Update only the fields present in the body.
 ///
-/// At least one of `name`, `date`, `rating` or `description` must be set.
+/// At least one of `name`, `date`, `rating` or `description` must be set, and
+/// `version` must match the stored version (optimistic concurrency).
 #[utoipa::path(
     patch,
     path = "/record/{id}",
@@ -357,10 +368,11 @@ async fn update(
         (status = 200, description = "The updated record.", body = Record),
         (
             status = 400,
-            description = "Empty patch or an invalid field value.",
+            description = "Empty patch, missing version or an invalid field value.",
             body = ErrorResponse
         ),
-        (status = 404, description = "No record with this id.", body = ErrorResponse)
+        (status = 404, description = "No record with this id.", body = ErrorResponse),
+        (status = 409, description = "The record was modified concurrently.", body = ErrorResponse)
     )
 )]
 async fn partial_update(
@@ -373,6 +385,7 @@ async fn partial_update(
             "patch must set at least one of name, date, rating or description".into(),
         ));
     }
+    let expected = require_version(patch.version.unwrap_or(0))?;
 
     // The record is never read first: `set` only puts the patched columns in
     // the SET clause (everything else stays `NotSet`), so a single
@@ -380,15 +393,20 @@ async fn partial_update(
     // Columns the patch leaves alone keep their stored values.
     let mut active: ActiveModel = Default::default();
     apply_patch(&mut active, patch)?;
+    active.version = Set(next_version(expected)?);
 
     let model = Records::update_many()
         .set(active)
         .filter(Column::Id.eq(id))
+        .filter(Column::Version.eq(expected))
         .exec_with_returning(&state.db)
         .await?
         .into_iter()
-        .next()
-        .ok_or_else(|| not_found(id))?;
+        .next();
+
+    let Some(model) = model else {
+        return Err(conflict_or_not_found(&state.db, id).await?);
+    };
 
     Ok(api_response(StatusCode::OK, Record::from(model)))
 }
@@ -434,6 +452,34 @@ async fn fetch_record(db: &DatabaseConnection, id: i64) -> Result<RecordModel, A
 
 fn not_found(id: i64) -> AppError {
     AppError::NotFound(format!("record {id} does not exist"))
+}
+
+/// Reject updates that do not carry the version they expect to overwrite.
+fn require_version(version: i64) -> Result<i64, AppError> {
+    if version < 1 {
+        return Err(AppError::BadRequest(
+            "version is required for updates (fetch the record first)".into(),
+        ));
+    }
+    Ok(version)
+}
+
+fn next_version(version: i64) -> Result<i64, AppError> {
+    version
+        .checked_add(1)
+        .ok_or_else(|| AppError::BadRequest("version overflow".into()))
+}
+
+/// Map a failed compare-and-swap: `409` when the row exists (someone else
+/// updated it), `404` when it does not.
+async fn conflict_or_not_found(db: &DatabaseConnection, id: i64) -> Result<AppError, AppError> {
+    if Records::find_by_id(id).one(db).await?.is_some() {
+        Ok(AppError::Conflict(format!(
+            "record {id} was modified concurrently; reload it and retry"
+        )))
+    } else {
+        Ok(not_found(id))
+    }
 }
 
 /// Whether a `RecordPatch` carries no field at all.

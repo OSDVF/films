@@ -23,6 +23,7 @@ function submit(): void {
     date: fromDateInputValue(form.date),
     rating: form.rating,
     description: form.description,
+    version: props.record.version,
   })
 }
 </script>
