@@ -1,4 +1,7 @@
 {
   "extends": "@tsconfig/node26/tsconfig.json",
-  "include": ["./**/*"]
+  "include": ["./**/*"],
+  "compilerOptions": {
+    "lib": ["ESNext"],
+  },
 }

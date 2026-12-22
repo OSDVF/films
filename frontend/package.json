@@ -46,6 +46,7 @@
     "npm-run-all2": "^9.1.0",
     "oxlint": "~1.99.0",
     "prettier": "3.10.3",
+    "sass-embedded": "^2.3.0",
     "ts-proto": "^2.25.2",
     "typescript": "npm:typescript-native-bridge@6.0.3-bridge.23.tsgo.7.0.2",
     "unplugin-icons": "^24.0.1",
@@ -66,5 +67,8 @@
     "glob": "^14.0.6",
     "minimatch": "^11.0.8",
     "parse5": "8.1.1"
-  }
+  },
+  "trustedDependencies": [
+    "@parcel/watcher"
+  ]
 }

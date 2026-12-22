@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import RecordForm from '@/components/Records/RecordForm.vue'
 import type { RecordUpdateInput } from '@/api/records'
-import type { Record as FilmRecord } from '@/gen/record'
+import type { Record as WatchRecord } from '@/gen/record'
 import { useRecordsStore } from '@/stores/records'
 
 const route = useRoute()
@@ -12,7 +12,7 @@ const router = useRouter()
 const store = useRecordsStore()
 
 const id = computed(() => Number.parseInt(String(route.params.record ?? ''), 10))
-const record = ref<FilmRecord | null>(null)
+const record = ref<WatchRecord | null>(null)
 const loading = ref(true)
 
 onMounted(async () => {
@@ -33,7 +33,9 @@ async function save(input: RecordUpdateInput): Promise<void> {
 <template>
   <hgroup>
     <h1>Edit record</h1>
-    <p>Replaces the whole record with <code>PUT</code>; the in-place fields use <code>PATCH</code>.</p>
+    <p>
+      Replaces the whole record with <code>PUT</code>; the in-place fields use <code>PATCH</code>.
+    </p>
   </hgroup>
 
   <p v-if="loading"><span class="spinner"></span> Loading…</p>

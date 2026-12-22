@@ -1,14 +1,14 @@
 import type { Page, Route } from '@playwright/test'
 
-import { LoginResponse } from '../src/gen/login'
+import { LoginResponse } from '../src/gen/login.js'
 import {
   DeleteRecordResponse,
   ErrorResponse,
   ListRecordsResponse,
-  Record as FilmRecord,
+  Record as WatchRecord,
   RecordMinified,
-} from '../src/gen/record'
-import { StatisticsResponse, type MonthlyStatistics } from '../src/gen/statistics'
+} from '../src/gen/record.js'
+import { StatisticsResponse, type MonthlyStatistics } from '../src/gen/statistics.js'
 
 /** Handler for one `METHOD /path` API endpoint. */
 export type ApiHandler = (route: Route, url: URL) => Promise<void> | void
@@ -21,10 +21,7 @@ export type ApiHandler = (route: Route, url: URL) => Promise<void> | void
  * Unmocked API calls fail loudly instead of reaching a real backend, and
  * everything else (Vite assets, ...) is left untouched.
  */
-export async function mockApi(
-  page: Page,
-  handlers: Record<string, ApiHandler>,
-): Promise<void> {
+export async function mockApi(page: Page, handlers: Record<string, ApiHandler>): Promise<void> {
   await page.route('**/*', async (route) => {
     const request = route.request()
     if (request.headers()['x-requested-with']?.toLowerCase() !== 'xmlhttprequest') {
@@ -44,11 +41,7 @@ export async function mockApi(
 }
 
 /** Answer with a protobuf-encoded message. */
-export async function fulfillProto(
-  route: Route,
-  bytes: Uint8Array,
-  status = 200,
-): Promise<void> {
+export async function fulfillProto(route: Route, bytes: Uint8Array, status = 200): Promise<void> {
   await route.fulfill({
     status,
     headers: { 'content-type': 'application/x-protobuf' },
@@ -58,8 +51,8 @@ export async function fulfillProto(
 
 // --- protobuf fixtures (encoded with the generated codecs) --------------------
 
-export function film(overrides: Partial<FilmRecord> = {}): FilmRecord {
-  return FilmRecord.fromPartial({
+export function film(overrides: Partial<WatchRecord> = {}): WatchRecord {
+  return WatchRecord.fromPartial({
     id: 1,
     name: 'Blade Runner 2049',
     date: new Date('2024-03-09T16:00:00Z'),
@@ -70,19 +63,19 @@ export function film(overrides: Partial<FilmRecord> = {}): FilmRecord {
   })
 }
 
-export function recordBytes(record: FilmRecord): Uint8Array {
-  return FilmRecord.encode(record).finish()
+export function recordBytes(record: WatchRecord): Uint8Array {
+  return WatchRecord.encode(record).finish()
 }
 
 export function listBytes(
-  records: FilmRecord[],
+  records: WatchRecord[],
   total: number,
   page = 1,
   pageSize = 20,
 ): Uint8Array {
   return ListRecordsResponse.encode(
     ListRecordsResponse.fromPartial({
-      records: records.map((record) => RecordMinified.fromPartial(record)),
+      records: records.map((record) => RecordMinified.fromPartial(record as RecordMinified)),
       total,
       page,
       pageSize,
@@ -117,9 +110,7 @@ export function loginBytes(token = 'test-token', expiresAt = 0): Uint8Array {
 }
 
 export function deleteBytes(deleted = true): Uint8Array {
-  return DeleteRecordResponse.encode(
-    DeleteRecordResponse.fromPartial({ deleted }),
-  ).finish()
+  return DeleteRecordResponse.encode(DeleteRecordResponse.fromPartial({ deleted })).finish()
 }
 
 export function errorBytes(message: string): Uint8Array {

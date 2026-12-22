@@ -24,6 +24,15 @@ export function shiftMonth(value: string, delta: number): string {
   return new Date(Date.UTC(year, month - 1 + delta, 1)).toISOString().slice(0, 7)
 }
 
+/** Number of months from `from` to `to` (negative when `to` is earlier). */
+export function monthsBetween(from: string, to: string): number {
+  const fromYear = Number(from.slice(0, 4))
+  const fromMonth = Number(from.slice(5, 7))
+  const toYear = Number(to.slice(0, 4))
+  const toMonth = Number(to.slice(5, 7))
+  return (toYear - fromYear) * 12 + (toMonth - fromMonth)
+}
+
 /** Human label for a month, e.g. `January 2026`. */
 export function formatMonth(value: string): string {
   const year = Number(value.slice(0, 4))

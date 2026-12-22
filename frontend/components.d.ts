@@ -14,6 +14,7 @@ declare module 'vue' {
     AppLayout: typeof import('./src/components/Layout/AppLayout.vue')['default']
     IMdiArrowLeft: typeof import('~icons/mdi/arrow-left')['default']
     IMdiCalendar: typeof import('~icons/mdi/calendar')['default']
+    IMdiChartBar: typeof import('~icons/mdi/chart-bar')['default']
     IMdiFilm: typeof import('~icons/mdi/film')['default']
     IMdiLogout: typeof import('~icons/mdi/logout')['default']
     IMdiPencil: typeof import('~icons/mdi/pencil')['default']

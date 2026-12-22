@@ -11,7 +11,7 @@ import {
   patchRecord,
   updateRecord,
 } from '@/api/records'
-import type { Record as FilmRecord, RecordMinified } from '@/gen/record'
+import type { Record as WatchRecord, RecordMinified } from '@/gen/record'
 
 /**
  * Application logic for film watch recordings: loads them from the REST API
@@ -42,7 +42,7 @@ export const useRecordsStore = defineStore('records', () => {
   }
 
   /** Load a single recording without touching the cached list. */
-  async function fetchOne(id: number): Promise<FilmRecord | null> {
+  async function fetchOne(id: number): Promise<WatchRecord | null> {
     try {
       return await getRecord(id)
     } catch (err) {
@@ -52,8 +52,8 @@ export const useRecordsStore = defineStore('records', () => {
   }
 
   /** Create a recording and append it to the local cache. */
-  async function create(input: RecordInput): Promise<FilmRecord | null> {
-    let created: FilmRecord | null = null
+  async function create(input: RecordInput): Promise<WatchRecord | null> {
+    let created: WatchRecord | null = null
     await run(async () => {
       created = await createRecord(input)
       records.value = [created, ...records.value]
@@ -62,8 +62,8 @@ export const useRecordsStore = defineStore('records', () => {
   }
 
   /** Fully replace a recording in the local cache. */
-  async function update(id: number, input: RecordUpdateInput): Promise<FilmRecord | null> {
-    let updated: FilmRecord | null = null
+  async function update(id: number, input: RecordUpdateInput): Promise<WatchRecord | null> {
+    let updated: WatchRecord | null = null
     await run(async () => {
       const next = await updateRecord(id, input)
       updated = next
@@ -73,8 +73,8 @@ export const useRecordsStore = defineStore('records', () => {
   }
 
   /** Apply a partial update to a recording in the local cache. */
-  async function patch(id: number, patch: RecordPatchInput): Promise<FilmRecord | null> {
-    let updated: FilmRecord | null = null
+  async function patch(id: number, patch: RecordPatchInput): Promise<WatchRecord | null> {
+    let updated: WatchRecord | null = null
     await run(async () => {
       const next = await patchRecord(id, patch)
       updated = next

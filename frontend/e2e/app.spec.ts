@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 
+import { currentMonth, isValidMonth, shiftMonth } from '../src/utils/datetime.js'
 import {
   deleteBytes,
   errorBytes,
@@ -11,7 +12,7 @@ import {
   monthly,
   recordBytes,
   statisticsBytes,
-} from './api-mock'
+} from './api-mock.js'
 
 test.describe('dashboard', () => {
   test('shows totals, month histogram and recent records', async ({ page }) => {
@@ -49,7 +50,10 @@ test.describe('records list', () => {
     await mockApi(page, {
       'GET /record': (route, url) => {
         const target = Number(url.searchParams.get('page') ?? '1')
-        return fulfillProto(route, listBytes([film({ id: target, name: `Film page ${target}` })], 25, target))
+        return fulfillProto(
+          route,
+          listBytes([film({ id: target, name: `Film page ${target}` })], 25, target),
+        )
       },
     })
 
@@ -186,9 +190,26 @@ test.describe('record page', () => {
     await expect(page.getByRole('button', { name: 'New Film' })).toBeVisible()
   })
 
+  test('prefills the date when creating from a month', async ({ page }) => {
+    const month = shiftMonth(currentMonth(), -2)
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, listBytes([], 0)),
+    })
+
+    await page.goto(`/month/${month}`)
+    await page.getByRole('button', { name: 'Add record' }).click()
+
+    await expect(page).toHaveURL(new RegExp(`/create\\?month=${month}$`))
+    const date = page.locator('input[name="date"]')
+    await expect(date).toHaveValue(`${month}-01`)
+    // The date picker is focused on first view.
+    await expect(date).toBeFocused()
+  })
+
   test('deletes a record after confirmation', async ({ page }) => {
     await mockApi(page, {
-      'GET /record/3': (route) => fulfillProto(route, recordBytes(film({ id: 3, name: 'Old Film' }))),
+      'GET /record/3': (route) =>
+        fulfillProto(route, recordBytes(film({ id: 3, name: 'Old Film' }))),
       'DELETE /record/3': (route) => fulfillProto(route, deleteBytes()),
       'GET /record': (route) => fulfillProto(route, listBytes([], 0)),
     })
@@ -208,6 +229,88 @@ test.describe('record page', () => {
 
     await page.goto('/999')
     await expect(page.getByText('Record not found.')).toBeVisible()
+  })
+})
+
+test.describe('statistics page', () => {
+  test('shows the last 12 months by default and links each month', async ({ page }) => {
+    const requests: URL[] = []
+    await mockApi(page, {
+      'GET /statistics': (route, url) => {
+        requests.push(url)
+        const from = url.searchParams.get('from') ?? ''
+        const to = url.searchParams.get('to') ?? ''
+        const months = []
+        if (isValidMonth(from) && isValidMonth(to)) {
+          for (let value = from; value <= to; value = shiftMonth(value, 1)) {
+            const rated = value === from
+            months.push(
+              monthly({
+                month: value,
+                total: rated ? 3 : 0,
+                ratingHistogram: rated ? [0, 0, 0, 1, 0, 2] : [0, 0, 0, 0, 0, 0],
+                averageRating: rated ? 14 / 3 : 0,
+              }),
+            )
+          }
+        }
+        return fulfillProto(route, statisticsBytes(months))
+      },
+      'GET /record': (route) => fulfillProto(route, listBytes([], 0)),
+    })
+
+    await page.goto('/statistics')
+    await expect(page.getByRole('heading', { name: 'Statistics' })).toBeVisible()
+
+    // Default range: the 12 months ending with the current one.
+    expect(requests).toHaveLength(1)
+    const url = requests[0]!
+    expect(url.searchParams.get('to')).toBe(currentMonth())
+    expect(url.searchParams.get('from')).toBe(shiftMonth(currentMonth(), -11))
+
+    // One column per month; two stacked segments for the rated month
+    // (ratings 3 and 5).
+    await expect(page.locator('.chart__column')).toHaveCount(12)
+    await expect(page.locator('.chart__segment')).toHaveCount(2)
+
+    // Average above the bar and the film-count axis on the left.
+    await expect(page.locator('.chart__average').filter({ hasText: '4.7' })).toBeVisible()
+    // Highest month has 3 films, so ticks are 3, 2, 1, 0.
+    const ticks = page.locator('.chart__axis-ticks > *')
+    await expect(ticks).toHaveCount(4)
+    await expect(ticks.first()).toHaveText('3')
+    await expect(ticks.last()).toHaveText('0')
+
+    // Clicking a column opens that month's page.
+    await page.locator('.chart__column').first().click()
+    await expect(page).toHaveURL(new RegExp(`/month/${url.searchParams.get('from')}$`))
+  })
+
+  test('moving one end of the range keeps its width and refetches', async ({ page }) => {
+    const requests: URL[] = []
+    await mockApi(page, {
+      'GET /statistics': (route, url) => {
+        requests.push(url)
+        return fulfillProto(route, statisticsBytes([]))
+      },
+    })
+
+    await page.goto('/statistics')
+    await expect(page.getByText('No films in this range.')).toBeVisible()
+
+    // The first dropdown is "from"; both dropdowns contain a Month select, so
+    // scope to it explicitly.
+    const fromPicker = page.locator('details').first()
+    await fromPicker.locator('summary').click()
+    await fromPicker.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'March' })
+    await fromPicker.getByLabel('Year').fill('2024')
+    await fromPicker.getByRole('button', { name: 'Go' }).click()
+
+    await expect(page).toHaveURL(/from=2024-03/)
+    const last = requests.at(-1)!
+    expect(last.searchParams.get('from')).toBe('2024-03')
+    // Same 12-month width: to = from + 11.
+    expect(last.searchParams.get('to')).toBe('2025-02')
   })
 })
 

@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import InlineEdit from '@/components/Common/InlineEdit.vue'
 import type { RecordPatchInput } from '@/api/records'
-import type { Record as FilmRecord } from '@/gen/record'
+import type { Record as WatchRecord } from '@/gen/record'
 import { useRecordsStore } from '@/stores/records'
 import { fromDateInputValue, toDateInputValue } from '@/utils/datetime'
 
@@ -13,7 +13,7 @@ const router = useRouter()
 const store = useRecordsStore()
 
 const id = computed(() => Number.parseInt(String(route.params.record ?? ''), 10))
-const record = ref<FilmRecord | null>(null)
+const record = ref<WatchRecord | null>(null)
 const loading = ref(true)
 
 onMounted(async () => {

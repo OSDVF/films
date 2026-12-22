@@ -87,6 +87,13 @@ declare module 'vue-router/auto-routes' {
       { month: ParamValue<false> },
       | never
     >,
+    '/statistics': RouteRecordInfo<
+      '/statistics',
+      '/statistics',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
   }
 
   /**
@@ -163,6 +170,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | 'month'
+    }
+    'src/pages/statistics.vue': {
+      routes:
+        | '/statistics'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
   }
 

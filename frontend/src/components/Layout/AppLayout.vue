@@ -54,6 +54,9 @@ async function logout(): Promise<void> {
           <RouterLink :to="`/month/${thisMonth}`"> <i-mdi-calendar /> This month </RouterLink>
         </li>
         <li>
+          <RouterLink to="/statistics"><i-mdi-chart-bar /> Statistics</RouterLink>
+        </li>
+        <li>
           <button class="outline" @click="logout"><i-mdi-logout /> Log out</button>
         </li>
       </ul>

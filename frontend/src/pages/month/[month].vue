@@ -58,7 +58,7 @@ function pageLink(target: number): string {
     :loading="loading"
     :error="error"
     empty-text="No films watched this month."
-    create-href="/create"
+    :create-href="validMonth ? `/create?month=${month}` : '/create'"
   />
 
   <nav v-if="totalPages > 1" aria-label="Pagination">

@@ -73,7 +73,7 @@ const monthAverage = computed(() =>
     </article>
   </div>
 
-  <h2>Recent records</h2>
+  <h2>Recent watches</h2>
   <RecordList
     :records="store.records"
     :loading="store.loading"
