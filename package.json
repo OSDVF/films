@@ -7,6 +7,7 @@
     "gen:backend": "cd backend && cargo build",
     "gen:frontend": "cd frontend && bun install && bun run gen:proto",
     "dev": "bun run gen && bun run scripts/dev.ts",
+    "preview": "bun run gen && bun run scripts/dev.ts preview",
     "docker": "bun run gen && docker compose up --build",
     "infra": "docker compose up -d db",
     "hooks": "git config core.hooksPath .githooks",

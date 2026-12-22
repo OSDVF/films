@@ -14,9 +14,26 @@ interface Service {
 }
 
 const root = import.meta.dir
+// `preview` builds the frontend once and serves the static bundle instead of
+// running the Vite dev server with hot reload.
+const preview = process.argv.includes('preview')
+const previewPort = process.env.FE_PORT ?? '5173'
+
 const services: Service[] = [
   { name: 'backend', cwd: join(root, '..', 'backend'), cmd: ['cargo', 'run'] },
-  { name: 'frontend', cwd: join(root, '..', 'frontend'), cmd: ['bun', 'run', 'dev'] },
+  preview
+    ? {
+        name: 'frontend',
+        cwd: join(root, '..', 'frontend'),
+        // `--strictPort`: refuse to silently move to a port the backend's
+        // CORS allow list does not know about.
+        cmd: [
+          'sh',
+          '-c',
+          `bun run build && bun run preview --port ${previewPort} --strictPort`,
+        ],
+      }
+    : { name: 'frontend', cwd: join(root, '..', 'frontend'), cmd: ['bun', 'run', 'dev'] },
 ]
 
 const children: Bun.Subprocess[] = []

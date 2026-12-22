@@ -10,9 +10,8 @@ import { ErrorResponse } from '@/gen/record'
 /** Content type negotiated with the Rust backend. */
 export const PROTO_CONTENT_TYPE = 'application/x-protobuf'
 
-/** Base URL of the backend REST API. */
-export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8080'
+/** Base URL of the backend REST API (required, checked at build time). */
+export const API_BASE_URL: string = import.meta.env.VITE_API_URL
 
 /** Error carrying the HTTP status plus the backend's `ErrorResponse` message. */
 export class ApiError extends Error {
@@ -29,6 +28,16 @@ export interface RequestOptions {
   method?: string
   /** Raw protobuf bytes to send as the request body, if any. */
   body?: Uint8Array
+}
+
+let unauthorizedHandler: (() => void) | undefined
+
+/**
+ * Register a callback invoked whenever the API answers `401`.
+ * Used to send the user back to the login page.
+ */
+export function onUnauthorized(handler: () => void): void {
+  unauthorizedHandler = handler
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
@@ -53,7 +62,13 @@ export async function request<T>(
   options: RequestOptions = {},
   decode: (bytes: Uint8Array) => T,
 ): Promise<T> {
-  const headers: Record<string, string> = { Accept: PROTO_CONTENT_TYPE }
+  const headers: Record<string, string> = {
+    Accept: PROTO_CONTENT_TYPE,
+    // Marks the call as a frontend API request, which suppresses the
+    // WWW-Authenticate challenge (and with it the browser's native login
+    // dialog) so the SPA can redirect to /login itself.
+    'X-Requested-With': 'XMLHttpRequest',
+  }
   const method = options.method ?? (options.body ? 'POST' : 'GET')
 
   if (options.body) {
@@ -71,6 +86,7 @@ export async function request<T>(
   })
 
   if (!response.ok) {
+    if (response.status === 401) unauthorizedHandler?.()
     throw await toApiError(response)
   }
 

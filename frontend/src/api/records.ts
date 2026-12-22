@@ -1,10 +1,5 @@
 import { request } from '@/api/client'
-import {
-  DeleteRecordResponse,
-  ListRecordsResponse,
-  Record,
-  RecordPatch,
-} from '@/gen/record'
+import { DeleteRecordResponse, ListRecordsResponse, Record, RecordPatch } from '@/gen/record'
 
 /**
  * Shape used when creating or fully replacing a record (server assigns `id`).
@@ -26,6 +21,8 @@ export interface ListRecordsParams {
   page?: number
   /** Records per page, 1..=100 (backend default: 20). */
   pageSize?: number
+  /** Only records watched in this month (`YYYY-MM`, UTC). */
+  month?: string
 }
 
 /**
@@ -37,10 +34,9 @@ export function listRecords(params: ListRecordsParams = {}): Promise<ListRecords
   const query = new URLSearchParams()
   if (params.page !== undefined) query.set('page', String(params.page))
   if (params.pageSize !== undefined) query.set('page_size', String(params.pageSize))
+  if (params.month !== undefined) query.set('month', params.month)
   const qs = query.toString()
-  return request(`/record${qs ? `?${qs}` : ''}`, {}, (bytes) =>
-    ListRecordsResponse.decode(bytes),
-  )
+  return request(`/record${qs ? `?${qs}` : ''}`, {}, (bytes) => ListRecordsResponse.decode(bytes))
 }
 
 /**

@@ -23,6 +23,16 @@ export default defineConfigWithVueTs(
   vueTsConfigs.recommended,
 
   {
+    // Route pages are named after their route (`index.vue`, `login.vue`,
+    // `[month].vue`, ...) instead of being reusable multi-word components.
+    name: 'app/pages-single-word-names',
+    files: ['src/pages/**/*.vue'],
+    rules: {
+      'vue/multi-word-component-names': 'off',
+    },
+  },
+
+  {
     ...pluginPlaywright.configs['flat/recommended'],
     files: ['e2e/**/*.{test,spec}.{js,ts,jsx,tsx}'],
   },
@@ -38,6 +48,14 @@ export default defineConfigWithVueTs(
   {
     rules: {
       quotes: ['error', 'single'],
+    },
+    settings: {
+      'import/core-modules': ['vue-router/auto-routes'],
+    },
+    languageOptions: {
+      globals: {
+        definePage: 'readonly',
+      },
     },
   },
 )

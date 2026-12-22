@@ -28,6 +28,7 @@ docker-compose.yml        db + backend + frontend
 | `bun run gen:frontend` | generate TypeScript bindings into `frontend/src/gen`                |
 | `bun run infra`   | start **only** the `db` Docker service (PostgreSQL)                     |
 | `bun run dev`     | `gen`, then run backend + frontend **on the host**                      |
+| `bun run preview` | `gen`, then build the frontend and serve the static bundle (no hot reload) |
 | `bun run docker`  | `gen`, then run the whole stack inside Docker (`up --build`)            |
 | `bun run check`   | proto lint/format, backend fmt + clippy, frontend lint + type-check     |
 | `bun run audit`   | vulnerability scan: `cargo audit` + `bun audit`                         |
@@ -57,6 +58,7 @@ DEFAULT_ADMIN_PASSWORD=choose-one   # stored only as an Argon2id hash
 JWT_SECRET=at-least-32-characters   # signs the session tokens
 JWT_TTL_SECS=3600                  # token/cookie lifetime
 COOKIE_SECURE=false                # true whenever served over HTTPS
+ENABLE_BASIC_AUTH=false            # accept HTTP Basic credentials
 ENABLE_DOCS=true                   # serve /docs and /api-docs (default false)
 CORS_ALLOWED_ORIGIN=http://localhost:5173
 ALLOWED_HOSTS=localhost,127.0.0.1,::1
@@ -64,6 +66,8 @@ ALLOWED_HOSTS=localhost,127.0.0.1,::1
 
 The non-default ports exist because this machine already runs another stack
 on `5432`/`8080`; delete the file (or edit it) to fall back to the defaults.
+The frontend reads this same `.env` (Vite `envDir`) and its build fails early
+when `VITE_API_URL` is missing.
 
 ## Development on the host
 
@@ -95,7 +99,7 @@ bun run docker  # generates proto bindings on the host, then docker compose up -
 
 **Every endpoint requires authentication** (including `/docs`), via any of:
 
-- **HTTP Basic** — `curl -u admin:your-password http://localhost:8081/record`
+- **HTTP Basic** (only when `ENABLE_BASIC_AUTH=true`) — `curl -u admin:your-password http://localhost:8081/record`
 - **Bearer JWT** — `Authorization: Bearer <token>`
 - **Session cookie** — the JWT set as an HttpOnly cookie by `POST /auth/login`
 
@@ -178,6 +182,10 @@ logged server-side and returned as a generic message.
   all of them.
 - CORS only allows `CORS_ALLOWED_ORIGIN`, and the `Host` header must match
   `ALLOWED_HOSTS` (default loopback names) to block DNS rebinding.
+- `401` responses carry a `WWW-Authenticate` challenge (`Basic` only when
+  `ENABLE_BASIC_AUTH` is on, `Bearer` otherwise) except for requests marked
+  `X-Requested-With: XMLHttpRequest`, which the SPA sends so browsers show the
+  app's login page instead of their native credentials dialog.
 - Basic auth and JWTs are bearer credentials: terminate TLS in front of the
   API before exposing it beyond localhost.
 - SeaORM parameterizes all queries; there is no string-built SQL in the
@@ -258,8 +266,8 @@ bun run test:unit   # vitest (jsdom)
 
 `src/__tests__/records-api.smoke.spec.ts` is an opt-in integration test that
 exercises the whole CRUD cycle against a running backend; it only executes
-when `VITE_API_URL` is set:
+when all three variables are set (the API requires authentication):
 
 ```sh
-VITE_API_URL=http://localhost:8081 bunx vitest run records-api
+VITE_API_URL=http://localhost:8081 API_USER=admin API_PASSWORD=... bunx vitest run records-api
 ```

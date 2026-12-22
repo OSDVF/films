@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { ApiError } from '@/api/client'
 import {
@@ -16,14 +16,38 @@ import {
  *
  *   bun run infra
  *   bun run dev
- *   VITE_API_URL=http://localhost:8081 bunx vitest run records-api
+ *   VITE_API_URL=http://localhost:8083 API_USER=admin API_PASSWORD=... \
+ *     bunx vitest run records-api
  *
- * Skipped automatically when VITE_API_URL is not set, so `bun run test:unit`
- * stays green without a running stack.
+ * Skipped automatically unless all three variables are set, so
+ * `bun run test:unit` stays green without a running stack.
  */
-const liveBackend = process.env.VITE_API_URL !== undefined
+const apiUrl = process.env.VITE_API_URL
+const apiUser = process.env.API_USER
+const apiPassword = process.env.API_PASSWORD
+const liveBackend = apiUrl !== undefined && apiUser !== undefined && apiPassword !== undefined
 
 describe.runIf(liveBackend)('records API against the live backend', () => {
+  // The API requires authentication; the client sends no credentials, so
+  // inject Basic auth into every request for the duration of this test.
+  const originalFetch = globalThis.fetch
+
+  beforeAll(() => {
+    const authorization = `Basic ${Buffer.from(`${apiUser}:${apiPassword}`).toString('base64')}`
+    globalThis.fetch = ((input, init = {}) =>
+      originalFetch(input, {
+        ...init,
+        headers: {
+          ...(init.headers as Record<string, string> | undefined),
+          Authorization: authorization,
+        },
+      })) as typeof fetch
+  })
+
+  afterAll(() => {
+    globalThis.fetch = originalFetch
+  })
+
   it('runs the full CRUD cycle', async () => {
     const created = await createRecord({
       name: 'Smoke Test Film',

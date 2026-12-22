@@ -32,9 +32,9 @@ export const useRecordsStore = defineStore('records', () => {
   const totalPages = computed(() => Math.ceil(total.value / pageSize.value))
 
   /** Load one page of recordings, replacing the local cache. */
-  async function fetchAll(pageNumber = 1, perPage = pageSize.value): Promise<void> {
+  async function fetchAll(pageNumber = 1, perPage = pageSize.value, month?: string): Promise<void> {
     await run(async () => {
-      const response = await listRecords({ page: pageNumber, pageSize: perPage })
+      const response = await listRecords({ page: pageNumber, pageSize: perPage, month })
       records.value = response.records
       total.value = response.total
       page.value = response.page
