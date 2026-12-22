@@ -46,9 +46,25 @@ fn hashes_verify() {
     assert!(verify_password(&hash, "correct horse"));
     assert!(!verify_password(&hash, "wrong horse"));
     assert!(!verify_password("not-a-hash", "correct horse"));
-    // The stored value is a PHC string, not the password.
-    assert!(hash.starts_with("$argon2"));
+    // The stored value is a PHC string, not the password, and it embeds the
+    // current cost parameters.
+    assert!(hash.starts_with(&format!(
+        "$argon2id$v=19$m={ARGON2_M_COST},t={ARGON2_T_COST},p={ARGON2_P_COST}$"
+    )));
     assert!(!hash.contains("correct horse"));
+}
+
+/// Not part of the regular suite: prints the cost of one hash so the
+/// `ARGON2_*` parameters can be re-tuned to the hardware. Run with
+/// `cargo test --release argon2_timing -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing benchmark, run explicitly when tuning Argon2 parameters"]
+fn argon2_timing() {
+    let started = std::time::Instant::now();
+    let hash = hash_password("benchmark").unwrap();
+    let elapsed = started.elapsed();
+    println!("Argon2id m={ARGON2_M_COST} KiB t={ARGON2_T_COST} p={ARGON2_P_COST}: {elapsed:?}");
+    assert!(verify_password(&hash, "benchmark"));
 }
 
 #[test]

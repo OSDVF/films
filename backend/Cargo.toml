@@ -39,3 +39,11 @@ lto = "thin"          # cross-crate inlining
 codegen-units = 1     # better inlining decisions
 # Unwinding is kept (the default): a panicking request handler takes down
 # only that task, not the whole server process.
+
+# Argon2 is deliberately expensive; unoptimized it takes seconds per login in
+# `cargo run`/`cargo test`. Optimize just the hashing crates in dev builds.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

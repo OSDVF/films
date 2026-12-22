@@ -12,7 +12,8 @@
 use std::{net::IpAddr, sync::Arc, time::Duration};
 
 use argon2::{
-    Argon2, PasswordHash, PasswordHasher, PasswordVerifier,
+    Algorithm as Argon2Algorithm, Argon2, Params, PasswordHash, PasswordHasher, PasswordVerifier,
+    Version,
     password_hash::{Error as PasswordHashError, try_generate_salt},
 };
 use axum::{
@@ -83,10 +84,27 @@ struct Claims {
 
 // --- passwords ---------------------------------------------------------------
 
+// Argon2id cost parameters. Memory is the strongest lever against parallel
+// cracking hardware, but every concurrent verification holds `m_cost` while it
+// runs, so raise it only as far as the deployment can spare. These values take
+// ~120 ms on the development machine; re-measure on the target hardware with
+// `cargo test --release argon2_timing -- --ignored --nocapture` and keep the
+// result in the 0.1-0.5 s range. Stored hashes embed their own parameters, so
+// changing these only affects hashes created afterwards.
+const ARGON2_M_COST: u32 = 64 * 1024; // KiB, i.e. 64 MiB
+const ARGON2_T_COST: u32 = 4;
+const ARGON2_P_COST: u32 = 1;
+
+fn argon2() -> Argon2<'static> {
+    let params = Params::new(ARGON2_M_COST, ARGON2_T_COST, ARGON2_P_COST, None)
+        .expect("the ARGON2_* constants form a valid parameter set");
+    Argon2::new(Argon2Algorithm::Argon2id, Version::V0x13, params)
+}
+
 /// Hash a password with Argon2id and a fresh random salt.
 pub fn hash_password(password: &str) -> Result<String, PasswordHashError> {
     let salt = try_generate_salt().map_err(|_| PasswordHashError::RngFailure)?;
-    Ok(Argon2::default()
+    Ok(argon2()
         .hash_password_with_salt(password.as_bytes(), &salt)?
         .to_string())
 }
@@ -94,7 +112,9 @@ pub fn hash_password(password: &str) -> Result<String, PasswordHashError> {
 fn verify_password(hash: &str, password: &str) -> bool {
     PasswordHash::new(hash)
         .map(|parsed| {
-            Argon2::default()
+            // The parameters come from the stored PHC string, so hashes made
+            // with older cost settings still verify.
+            argon2()
                 .verify_password(password.as_bytes(), &parsed)
                 .is_ok()
         })
