@@ -8,6 +8,8 @@ withDefaults(
     loading?: boolean
     error?: string | null
     emptyText?: string
+    /** When set, a last row with a create button links to this path. */
+    createHref?: string
   }>(),
   { loading: false, error: null, emptyText: 'No records yet.' },
 )
@@ -18,7 +20,7 @@ withDefaults(
   <div v-else-if="error" class="alert alert-error">
     <p>{{ error }}</p>
   </div>
-  <table v-else-if="records.length" class="table-striped table-hover">
+  <table v-else-if="records.length || createHref" class="table-striped table-hover">
     <thead>
       <tr>
         <th>Film</th>
@@ -28,6 +30,13 @@ withDefaults(
     </thead>
     <tbody>
       <RecordRow v-for="record in records" :key="record.id" :record="record" />
+      <tr v-if="createHref">
+        <td colspan="3">
+          <RouterLink :to="createHref" role="button" class="btn">
+            <i-mdi-plus /> Add record
+          </RouterLink>
+        </td>
+      </tr>
     </tbody>
   </table>
   <p v-else>

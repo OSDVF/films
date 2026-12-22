@@ -39,6 +39,12 @@ const monthAverage = computed(() =>
     <h1>Dashboard</h1>
   </hgroup>
 
+  <p>
+    <RouterLink to="/create" role="button" class="btn btn-primary">
+      <i-mdi-plus /> New record
+    </RouterLink>
+  </p>
+
   <div class="row">
     <article class="col-12 col-md-4">
       <header>Library</header>

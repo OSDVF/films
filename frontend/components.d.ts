@@ -17,6 +17,7 @@ declare module 'vue' {
     IMdiFilm: typeof import('~icons/mdi/film')['default']
     IMdiLogout: typeof import('~icons/mdi/logout')['default']
     IMdiPencil: typeof import('~icons/mdi/pencil')['default']
+    IMdiPlus: typeof import('~icons/mdi/plus')['default']
     IMdiTrash: typeof import('~icons/mdi/trash')['default']
     IMdiViewDashboard: typeof import('~icons/mdi/view-dashboard')['default']
     InlineEdit: typeof import('./src/components/Common/InlineEdit.vue')['default']

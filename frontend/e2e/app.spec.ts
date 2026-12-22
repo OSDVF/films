@@ -33,6 +33,7 @@ test.describe('dashboard', () => {
     await page.goto('/')
 
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'New record' })).toBeVisible()
     await expect(page.getByText('42 films watched')).toBeVisible()
     await expect(page.getByText('4 films this month')).toBeVisible()
     await expect(page.getByText('Average rating: 3.5')).toBeVisible()
@@ -161,6 +162,28 @@ test.describe('record page', () => {
     await row.getByRole('button', { name: 'Save' }).click()
 
     await expect(row.getByLabel('Rating 2 of 5')).toBeVisible()
+  })
+
+  test('creates a record from the list page', async ({ page }) => {
+    const created = film({ id: 9, name: 'New Film', rating: 4, version: 1 })
+    await mockApi(page, {
+      'GET /record': (route) => fulfillProto(route, listBytes([], 0)),
+      'POST /record': (route) => fulfillProto(route, recordBytes(created)),
+      'GET /record/9': (route) => fulfillProto(route, recordBytes(created)),
+    })
+
+    await page.goto('/list/1')
+    // Even an empty list offers the create row.
+    await page.getByRole('button', { name: 'Add record' }).click()
+    await expect(page).toHaveURL(/\/create$/)
+
+    await page.locator('input[name="name"]').fill('New Film')
+    await page.locator('input[name="date"]').fill('2026-01-15')
+    await page.locator('select[name="rating"]').selectOption('4')
+    await page.getByRole('button', { name: 'Create' }).click()
+
+    await expect(page).toHaveURL(/\/9$/)
+    await expect(page.getByRole('button', { name: 'New Film' })).toBeVisible()
   })
 
   test('deletes a record after confirmation', async ({ page }) => {

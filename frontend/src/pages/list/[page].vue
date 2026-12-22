@@ -43,7 +43,7 @@ function openPage(): void {
     <p>{{ total }} films recorded</p>
   </hgroup>
 
-  <RecordList :records="records" :loading="loading" :error="error" />
+  <RecordList :records="records" :loading="loading" :error="error" create-href="/create" />
 
   <nav aria-label="Pagination">
     <ul class="pagination">

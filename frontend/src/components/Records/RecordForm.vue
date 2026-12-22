@@ -5,7 +5,10 @@ import type { RecordUpdateInput } from '@/api/records'
 import type { Record as FilmRecord } from '@/gen/record'
 import { fromDateInputValue, toDateInputValue } from '@/utils/datetime'
 
-const props = defineProps<{ record: FilmRecord; submitting?: boolean }>()
+const props = withDefaults(
+  defineProps<{ record: FilmRecord; submitting?: boolean; submitLabel?: string }>(),
+  { submitting: false, submitLabel: 'Save' },
+)
 const emit = defineEmits<{ submit: [input: RecordUpdateInput]; cancel: [] }>()
 
 const form = reactive({
@@ -60,7 +63,7 @@ function submit(): void {
 
     <div role="group">
       <button class="btn btn-primary" type="submit" :aria-busy="submitting" :disabled="submitting">
-        Save
+        {{ submitLabel }}
       </button>
       <button type="button" class="btn btn-secondary btn-outline" @click="emit('cancel')">
         Cancel
