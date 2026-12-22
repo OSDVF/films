@@ -244,6 +244,7 @@ After changing a `.proto`, run `bun run gen` once — both `dev` and
 | `bun run check:backend` | `cargo fmt --check` + `cargo clippy --all-targets -- -D warnings` |
 | `bun run check:frontend` | eslint + oxlint (autofixes) + `@vue/content-mapper` type-check   |
 | `bun run check`       | all of the above                                            |
+| `bun run secrets`     | leaked secrets in staged files (`secretlint`); `secrets:all` scans every tracked file |
 
 The same suite runs as a git pre-commit hook. Install it once per clone:
 
@@ -251,8 +252,9 @@ The same suite runs as a git pre-commit hook. Install it once per clone:
 bun run hooks   # git config core.hooksPath .githooks
 ```
 
-After that, `git commit` runs `bun run check` and blocks the commit on any
-failure. Bypass it when you must:
+After that, `git commit` runs `bun run check`, `bun run audit` and
+`bun run secrets` (staged files only) and blocks the commit on any failure.
+Bypass it when you must:
 
 ```sh
 SKIP_CHECKS=1 git commit ...

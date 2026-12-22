@@ -8,7 +8,7 @@
     "gen:proto": "cd .. && buf generate",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",
-    "test:smoke": "vitest run records-api",
+    "test:smoke": "vitest run smoke",
     "test:e2e": "playwright test",
     "build-only": "vite build",
     "type-check": "bun node_modules/@typescript/native/bin/tsc --build --runExternalCode",
