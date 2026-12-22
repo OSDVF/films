@@ -55,9 +55,6 @@ message ListRecordsResponse {
   int64 page_size = 4;
 }
 
-// GET /record/{id}
-// (the response body is a plain Record)
-
 // DELETE /record/{id}
 message DeleteRecordResponse {
   bool deleted = 1;

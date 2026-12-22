@@ -8,10 +8,10 @@ import { MAX_RATING, RATING_VALUES, USE_STAR_SELECT } from '@/utils/rating'
 /**
  * A value that turns into an input in place.
  *
- * `value` is always the raw editable form (`YYYY-MM-DD` for dates, `"0".."5"`
- * for ratings); display formatting happens here. `save` performs the actual
- * update and rejects on failure, in which case the editor stays open with the
- * error shown.
+ * `value` is always the raw editable form (`YYYY-MM-DD` for dates, the rating
+ * as a string from 0 to `MAX_RATING`); display formatting happens here. `save`
+ * performs the actual update and rejects on failure, in which case the editor
+ * stays open with the error shown.
  */
 const props = withDefaults(
   defineProps<{

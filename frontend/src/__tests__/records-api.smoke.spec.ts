@@ -20,7 +20,7 @@ import {
  *
  * or, with explicit values:
  *
- *   VITE_API_URL=http://localhost:8083 API_USER=admin API_PASSWORD=... bunx vitest run records-api
+ *   VITE_API_URL=http://localhost:8080 API_USER=admin API_PASSWORD=... bunx vitest run records-api
  *
  * `API_USER`/`API_PASSWORD` fall back to `DEFAULT_ADMIN_LOGIN`/
  * `DEFAULT_ADMIN_PASSWORD`. Skipped automatically unless the URL and

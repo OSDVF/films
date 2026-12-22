@@ -129,8 +129,8 @@ const axisTicks = computed(() => {
 const ratingTicks = Array.from({ length: MAX_RATING + 1 }, (_, index) => MAX_RATING - index)
 
 /**
- * SVG path of the monthly average rating (0..5), one point per non-empty
- * month; months without films break the line.
+ * SVG path of the monthly average rating (0..MAX_RATING), one point per
+ * non-empty month; months without films break the line.
  */
 const averagePath = computed(() => {
   const months = stats.value?.months ?? []

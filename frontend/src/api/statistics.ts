@@ -4,7 +4,7 @@ import { StatisticsResponse } from '@/gen/statistics'
 export interface StatisticsParams {
   /** First month of the range, `YYYY-MM` (inclusive). */
   from: string
-  /** Last month of the range, `YYYY-MM` (inclusive); at most 12 months. */
+  /** Last month of the range, `YYYY-MM` (inclusive); at most `MAX_STATISTICS_MONTHS` months (default 12). */
   to: string
 }
 

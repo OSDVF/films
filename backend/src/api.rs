@@ -218,8 +218,9 @@ struct StatisticsParams {
 
 /// Rating aggregates per month, for charting.
 ///
-/// The range is inclusive and may span at most 12 months; months without
-/// records are returned zero-filled, oldest first.
+/// The range is inclusive and may span at most `MAX_STATISTICS_MONTHS`
+/// months (default 12); months without records are returned zero-filled,
+/// oldest first.
 #[utoipa::path(
     get,
     path = "/statistics",
@@ -292,7 +293,7 @@ async fn get_one(
 /// Create a record; the server assigns the id.
 ///
 /// `name`, `date` and `rating` are validated: `name` must be non-empty,
-/// `rating` must be in 0..=5 and `date` must be set.
+/// `rating` must be in 0..=`MAX_RATING` (default 5) and `date` must be set.
 #[utoipa::path(
     post,
     path = "/record",

@@ -10,8 +10,8 @@ message MonthlyStatistics {
   string month = 1;
   // Number of films watched in the month.
   int64 total = 2;
-  // Number of films per rating: index i counts films rated i. Always 6
-  // entries, for ratings 0..5.
+  // Number of films per rating: index i counts films rated i. One entry per
+  // rating 0..MAX_RATING (default 5, so 6 entries).
   repeated int64 rating_histogram = 3;
   // Mean rating of the month; 0 when no film was watched.
   double average_rating = 4;
