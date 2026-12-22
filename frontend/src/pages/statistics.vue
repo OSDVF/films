@@ -67,27 +67,52 @@ watch(
   { immediate: true },
 )
 
-/** Keep the current width of the range when one of its ends moves. */
-const span = computed(() => monthsBetween(range.value.from, range.value.to))
-
+/**
+ * Move one end of the range while keeping the other one: the range may be
+ * shortened, and is only clamped when it would exceed `MAX_MONTHS`.
+ */
 function setFrom(value: string): void {
-  void router.push({ query: { from: value, to: shiftMonth(value, span.value) } })
+  const { to } = range.value
+  if (value > to) {
+    void router.push({ query: { from: value, to: value } })
+  } else if (monthsBetween(value, to) + 1 > MAX_MONTHS) {
+    void router.push({ query: { from: value, to: shiftMonth(value, MAX_MONTHS - 1) } })
+  } else {
+    void router.push({ query: { from: value, to } })
+  }
 }
 
 function setTo(value: string): void {
-  void router.push({ query: { from: shiftMonth(value, -span.value), to: value } })
+  const { from } = range.value
+  if (value < from) {
+    void router.push({ query: { from: value, to: value } })
+  } else if (monthsBetween(from, value) + 1 > MAX_MONTHS) {
+    void router.push({ query: { from: shiftMonth(value, -(MAX_MONTHS - 1)), to: value } })
+  } else {
+    void router.push({ query: { from, to: value } })
+  }
+}
+
+/** Move the whole range by `delta` months, keeping its width. */
+function shift(delta: number): void {
+  void router.push({
+    query: {
+      from: shiftMonth(range.value.from, delta),
+      to: shiftMonth(range.value.to, delta),
+    },
+  })
 }
 
 // --- chart -------------------------------------------------------------------
 
 /** Colors for ratings 0..5, using the Mucss theme variables. */
 const RATING_COLORS = [
-  'var(--mu-contrast)',
-  'var(--mu-error)',
-  'var(--mu-warning)',
-  'var(--mu-info)',
-  'var(--mu-primary)',
-  'var(--mu-success)',
+  'var(--mu-contrast-background)',
+  'var(--mu-error-background)',
+  'var(--mu-warning-background)',
+  'var(--mu-info-background)',
+  'var(--mu-primary-background)',
+  'var(--mu-success-background)',
 ]
 
 const legend = RATING_COLORS.map((color, rating) => ({ rating, color })).reverse()
@@ -105,6 +130,33 @@ const axisTicks = computed(() => {
   return Array.from({ length: 5 }, (_, index) => Math.round(max * (1 - index / 4)))
 })
 
+/** Right-axis ticks: the 0..5 rating scale of the average line. */
+const ratingTicks = [5, 4, 3, 2, 1, 0]
+
+/**
+ * SVG path of the monthly average rating (0..5), one point per non-empty
+ * month; months without films break the line.
+ */
+const averagePath = computed(() => {
+  const months = stats.value?.months ?? []
+  const width = months.length
+  if (width === 0) return ''
+
+  let path = ''
+  let penDown = false
+  months.forEach((month, index) => {
+    if (month.total === 0) {
+      penDown = false
+      return
+    }
+    const x = ((index + 0.5) / width) * 100
+    const y = 100 - (month.averageRating / 5) * 100
+    path += `${penDown ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)} `
+    penDown = true
+  })
+  return path.trim()
+})
+
 function segments(month: MonthlyStatistics): {
   rating: number
   count: number
@@ -115,7 +167,7 @@ function segments(month: MonthlyStatistics): {
     .map((count, rating) => ({
       rating,
       count,
-      color: RATING_COLORS[rating] ?? 'var(--mu-secondary)',
+      color: RATING_COLORS[rating] ?? 'var(--mu-secondary-background)',
     }))
     .filter((segment) => segment.count > 0)
     .map((segment) => ({ ...segment, height: (segment.count / maxTotal.value) * 100 }))
@@ -142,10 +194,20 @@ function monthLabel(value: string, index: number): string {
   <p>Select months to query (max {{ MAX_MONTHS }})</p>
   <div class="row">
     <div class="col-12 col-md-6">
-      <MonthPicker :month="range.from" @select="setFrom" />
+      <div role="group">
+        <button type="button" class="secondary col-1" @click="shift(-1)">
+          <i-mdi-chevron-left />
+        </button>
+        <MonthPicker :month="range.from" @select="setFrom" />
+      </div>
     </div>
     <div class="col-12 col-md-6">
-      <MonthPicker :month="range.to" @select="setTo" />
+      <div role="group">
+        <MonthPicker :month="range.to" @select="setTo" />
+        <button type="button" class="secondary col-1" @click="shift(1)">
+          <i-mdi-chevron-right />
+        </button>
+      </div>
     </div>
   </div>
 
@@ -165,42 +227,74 @@ function monthLabel(value: string, index: number): string {
 
       <div class="chart">
         <!-- Left axis: number of films, aligned with the bars. -->
-        <div class="chart__axis" aria-hidden="true">
-          <span class="chart__average"></span>
+        <div class="chart__axis" aria-hidden="true" title="Number of films">
+          <span class="chart__average-row"><i-mdi-movie /></span>
           <span class="chart__axis-ticks">
             <span v-for="(tick, index) in axisTicks" :key="index">{{ tick }}</span>
           </span>
           <span class="chart__label"></span>
+          <i-mdi-movie style="position: absolute" />
         </div>
 
-        <RouterLink
-          v-for="(month, index) in stats.months"
-          :key="month.month"
-          :to="`/month/${month.month}`"
-          class="chart__column"
-          :aria-label="`${formatMonth(month.month)}: ${month.total} films`"
-          :title="`${formatMonth(month.month)}: ${month.total} films`"
-        >
-          <small class="chart__average">{{
-            month.total ? month.averageRating.toFixed(1) : '–'
-          }}</small>
-          <span class="chart__bar">
-            <span
-              v-for="segment in segments(month)"
-              :key="segment.rating"
-              class="chart__segment"
-              :style="{ height: `${segment.height}%`, background: segment.color }"
-              :title="`${segment.rating} ★: ${segment.count}`"
-            />
+        <div class="chart__plot">
+          <RouterLink
+            v-for="(month, index) in stats.months"
+            :key="month.month"
+            :to="`/month/${month.month}`"
+            class="chart__column"
+            :aria-label="`${formatMonth(month.month)}: ${month.total} films`"
+            :title="`${formatMonth(month.month)}: ${month.total} films`"
+          >
+            <span class="chart__average-row">
+              <small class="chart__average">{{
+                month.total ? month.averageRating.toFixed(1) : '–'
+              }}</small>
+            </span>
+            <span class="chart__bar">
+              <span
+                v-for="segment in segments(month)"
+                :key="segment.rating"
+                class="chart__segment"
+                :style="{ height: `${segment.height}%`, background: segment.color }"
+                :title="`${segment.rating} ★: ${segment.count}`"
+              />
+              <span
+                v-if="month.total > 0"
+                class="chart__point"
+                :style="{ bottom: `${(month.averageRating / 5) * 100}%` }"
+                :title="`average ${month.averageRating.toFixed(1)}`"
+              />
+            </span>
+            <small class="chart__label">{{ monthLabel(month.month, index) }}</small>
+          </RouterLink>
+
+          <!-- Average rating per month (0..5), on the same columns as the
+               labels above the bars. Last so it paints above them. -->
+          <svg
+            class="chart__line"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+            aria-hidden="true"
+          >
+            <path :d="averagePath" vector-effect="non-scaling-stroke" />
+          </svg>
+        </div>
+
+        <!-- Right axis: average rating, the scale of the trend line. -->
+        <div class="chart__axis chart__axis--right" aria-hidden="true" title="Average rating">
+          <span class="chart__average-row"><i-mdi-star /></span>
+          <span class="chart__axis-ticks">
+            <span v-for="tick in ratingTicks" :key="tick">{{ tick }}</span>
           </span>
-          <small class="chart__label">{{ monthLabel(month.month, index) }}</small>
-        </RouterLink>
+          <span class="chart__label"></span>
+        </div>
       </div>
 
       <ul class="legend">
         <li v-for="entry in legend" :key="entry.rating">
           <span class="legend__swatch" :style="{ background: entry.color }" />{{ entry.rating }} ★
         </li>
+        <li><span class="legend__line" />average</li>
       </ul>
     </article>
 
@@ -227,27 +321,40 @@ function monthLabel(value: string, index: number): string {
 
 <style lang="scss">
 .chart {
+  --chart-gap: 0.3rem;
+  --chart-row: 1.1rem;
+  --chart-bar: 14rem;
+
   display: flex;
   align-items: flex-end;
   gap: 0.4rem;
   padding: 0.5rem 0 0;
 }
 
+/* Bars only: the plot is what the average line overlays. */
+.chart__plot {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+
 .chart__column {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-direction: column;
   align-items: center;
-  gap: 0.3rem;
+  gap: var(--chart-gap);
   text-decoration: none;
 }
 
 .chart__bar {
+  position: relative;
   display: flex;
   /* Rating 0 at the bottom, 5 at the top. */
   flex-direction: column-reverse;
-  width: 100%;
-  height: 14rem;
+  width: calc(100% - 0.35rem);
+  height: var(--chart-bar);
   overflow: hidden;
   border-radius: 0.25rem;
   background: color-mix(in srgb, currentColor 8%, transparent);
@@ -259,6 +366,35 @@ function monthLabel(value: string, index: number): string {
 .chart__segment {
   width: 100%;
 }
+/* Marker of the month's average on the trend line. */
+.chart__point {
+  position: absolute;
+  left: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--mu-accent);
+  transform: translate(-50%, 50%);
+}
+
+/* Average-rating trend line: 0..5 mapped onto the bar area. */
+.chart__line {
+  position: absolute;
+  top: calc(var(--chart-row) + var(--chart-gap));
+  left: 0;
+  width: 100%;
+  height: var(--chart-bar);
+  overflow: visible;
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: var(--mu-accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
 
 /* Left axis: same three rows as a bar column, so everything lines up. */
 .chart__axis {
@@ -266,13 +402,13 @@ function monthLabel(value: string, index: number): string {
   flex: 0 0 auto;
   flex-direction: column;
   align-items: flex-end;
-  gap: 0.3rem;
+  gap: var(--chart-gap);
 }
 .chart__axis-ticks {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: 14rem;
+  height: var(--chart-bar);
   padding-right: 0.35rem;
   border-right: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   font-size: 0.75rem;
@@ -280,15 +416,33 @@ function monthLabel(value: string, index: number): string {
   line-height: 1;
 }
 
+/* Right axis mirrors the left one, in the trend line's color. */
+.chart__axis--right {
+  align-items: flex-start;
+  color: var(--mu-accent);
+
+  .chart__axis-ticks {
+    padding-right: 0;
+    padding-left: 0.35rem;
+    border-right: none;
+    border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  }
+}
+
+.chart__average-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--chart-row);
+}
 .chart__average {
-  min-height: 1.2em;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
+  line-height: 1;
 }
 
 .chart__label {
-  min-height: 1.2em;
-  line-height: 1.2;
+  height: var(--chart-row);
+  line-height: var(--chart-row);
   white-space: nowrap;
 }
 
@@ -308,6 +462,15 @@ function monthLabel(value: string, index: number): string {
   height: 0.8rem;
   margin-right: 0.25rem;
   border-radius: 50%;
+  vertical-align: middle;
+}
+
+.legend__line {
+  display: inline-block;
+  width: 1.2rem;
+  height: 2px;
+  margin-right: 0.25rem;
+  background: var(--mu-accent);
   vertical-align: middle;
 }
 </style>

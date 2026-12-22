@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 import { currentMonth, isValidMonth, shiftMonth } from '../src/utils/datetime.js'
 import {
@@ -304,18 +304,27 @@ test.describe('statistics page', () => {
 
     // Average above the bar and the film-count axis on the left.
     await expect(page.locator('.chart__average').filter({ hasText: '4.7' })).toBeVisible()
-    // Highest month has 3 films, so ticks are 3, 2, 1, 0.
-    const ticks = page.locator('.chart__axis-ticks > *')
-    await expect(ticks).toHaveCount(4)
-    await expect(ticks.first()).toHaveText('3')
-    await expect(ticks.last()).toHaveText('0')
+    // The average trend line has a point for the rated month.
+    await expect(page.locator('.chart__line path')).toHaveAttribute('d', /^M/)
+    await expect(page.locator('.chart__point')).toHaveCount(1)
+    // Highest month has 3 films, so the count axis ticks are 3, 2, 1, 0.
+    const countAxis = page.locator('.chart__axis').first().locator('.chart__axis-ticks > *')
+    await expect(countAxis).toHaveCount(4)
+    await expect(countAxis.first()).toHaveText('3')
+    await expect(countAxis.last()).toHaveText('0')
+
+    // The right axis is the 0..5 rating scale.
+    const ratingAxis = page.locator('.chart__axis').last().locator('.chart__axis-ticks > *')
+    await expect(ratingAxis).toHaveCount(6)
+    await expect(ratingAxis.first()).toHaveText('5')
+    await expect(ratingAxis.last()).toHaveText('0')
 
     // Clicking a column opens that month's page.
     await page.locator('.chart__column').first().click()
     await expect(page).toHaveURL(new RegExp(`/month/${url.searchParams.get('from')}$`))
   })
 
-  test('moving one end of the range keeps its width and refetches', async ({ page }) => {
+  test('moving one end keeps the other and allows a shorter range', async ({ page }) => {
     const requests: URL[] = []
     await mockApi(page, {
       'GET /statistics': (route, url) => {
@@ -327,19 +336,51 @@ test.describe('statistics page', () => {
     await page.goto('/statistics')
     await expect(page.getByText('No films in this range.')).toBeVisible()
 
-    // The first dropdown is "from"; both dropdowns contain a Month select, so
-    // scope to it explicitly.
-    const fromPicker = page.locator('details').first()
-    await fromPicker.locator('summary').click()
-    await fromPicker.getByRole('combobox', { name: 'Month' }).selectOption({ label: 'March' })
-    await fromPicker.getByLabel('Year').fill('2024')
-    await fromPicker.getByRole('button', { name: 'Go' }).click()
+    const current = currentMonth()
+    const fromPicker = page.locator('details').nth(0)
+    const toPicker = page.locator('details').nth(1)
 
-    await expect(page).toHaveURL(/from=2024-03/)
-    const last = requests.at(-1)!
-    expect(last.searchParams.get('from')).toBe('2024-03')
-    // Same 12-month width: to = from + 11.
-    expect(last.searchParams.get('to')).toBe('2025-02')
+    async function pick(picker: Locator, value: string): Promise<void> {
+      const year = Number(value.slice(0, 4))
+      const month = Number(value.slice(5, 7))
+      await picker.locator('summary').click()
+      await picker.getByRole('combobox', { name: 'Month' }).selectOption(String(month))
+      await picker.getByLabel('Year').fill(String(year))
+      await picker.getByRole('button', { name: 'Go' }).click()
+    }
+
+    // Shrink from the end: the beginning stays.
+    const shorterTo = shiftMonth(current, -2)
+    await pick(toPicker, shorterTo)
+    let last = requests.at(-1)!
+    expect(last.searchParams.get('from')).toBe(shiftMonth(current, -11))
+    expect(last.searchParams.get('to')).toBe(shorterTo)
+
+    // Shrink from the beginning: the end stays.
+    const shorterFrom = shiftMonth(current, -5)
+    await pick(fromPicker, shorterFrom)
+    last = requests.at(-1)!
+    expect(last.searchParams.get('from')).toBe(shorterFrom)
+    expect(last.searchParams.get('to')).toBe(shorterTo)
+
+    // Growing past 12 months clamps the other end.
+    await pick(fromPicker, shiftMonth(current, -20))
+    last = requests.at(-1)!
+    expect(last.searchParams.get('from')).toBe(shiftMonth(current, -20))
+    expect(last.searchParams.get('to')).toBe(shiftMonth(current, -9))
+
+    // Prev/next shift the whole range by a month, keeping its width.
+    await page.getByRole('button', { name: 'Next month' }).click()
+    await expect
+      .poll(() => requests.at(-1)?.searchParams.get('from'))
+      .toBe(shiftMonth(current, -19))
+    expect(requests.at(-1)!.searchParams.get('to')).toBe(shiftMonth(current, -8))
+
+    await page.getByRole('button', { name: 'Previous month' }).click()
+    await expect
+      .poll(() => requests.at(-1)?.searchParams.get('from'))
+      .toBe(shiftMonth(current, -20))
+    expect(requests.at(-1)!.searchParams.get('to')).toBe(shiftMonth(current, -9))
   })
 })
 

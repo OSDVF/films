@@ -34,7 +34,7 @@ async function logout(): Promise<void> {
       <ul>
         <li>
           <RouterLink to="/"
-            ><strong><i-mdi-film /> Films</strong></RouterLink
+            ><strong><i-mdi-movie-star /> Films</strong></RouterLink
           >
         </li>
       </ul>
@@ -48,7 +48,7 @@ async function logout(): Promise<void> {
           <RouterLink to="/"><i-mdi-view-dashboard /> Dashboard</RouterLink>
         </li>
         <li>
-          <RouterLink to="/list/1"><i-mdi-film /> Records</RouterLink>
+          <RouterLink to="/list/1"><i-mdi-movie-star /> Records</RouterLink>
         </li>
         <li>
           <RouterLink :to="`/month/${thisMonth}`"> <i-mdi-calendar /> This month </RouterLink>

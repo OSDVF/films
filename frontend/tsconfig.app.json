@@ -4,6 +4,8 @@
   "exclude": ["src/**/__tests__/*"],
   "compilerOptions": {
     "moduleResolution": "Bundler",
+    // Project root: lets the vue-router Volar plugin resolve typed routes.
+    "rootDir": ".",
     // Extra safety for array and object lookups, but may have false positives.
     "noUncheckedIndexedAccess": true,
 
