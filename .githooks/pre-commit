@@ -18,4 +18,7 @@ bun run check
 echo "pre-commit: running dependency audit (bun run audit)"
 bun run audit
 
+echo "pre-commit: scanning staged files for secrets (bun run secrets)"
+bun run secrets
+
 echo "pre-commit: OK"

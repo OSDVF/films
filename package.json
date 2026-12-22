@@ -19,11 +19,14 @@
     "check:backend": "cd backend && cargo fmt --check && cargo clippy --all-targets -- -D warnings",
     "check:frontend": "cd frontend && bun run lint && bun run type-check",
     "audit": "bun run scripts/deps.ts audit",
+    "secrets": "bun run scripts/secrets.ts",
+    "secrets:all": "bun run scripts/secrets.ts --all",
     "outdated": "bun run scripts/deps.ts outdated",
     "update": "bun run scripts/deps.ts update",
     "check": "bun run check:proto && bun run check:backend && bun run check:frontend"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.5"
+    "@types/bun": "^1.4.5",
+    "secretlint": "^15.1.0"
   }
 }
