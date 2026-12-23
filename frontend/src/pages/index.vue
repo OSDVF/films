@@ -8,6 +8,7 @@ import RecordList from '@/components/List/RecordList.vue'
 import type { MonthlyStatistics } from '@/gen/statistics'
 import { useRecordsStore } from '@/stores/records'
 import { currentMonth, formatMonth } from '@/utils/datetime'
+import { errorMessage } from '@/utils/errors'
 
 const store = useRecordsStore()
 const month = currentMonth()
@@ -23,7 +24,7 @@ onMounted(async () => {
     const response = await getStatistics({ from: month, to: month })
     stats.value = response.months[0] ?? null
   } catch (err) {
-    statsError.value = err instanceof Error ? err.message : 'unexpected error'
+    statsError.value = errorMessage(err)
   } finally {
     statsLoading.value = false
   }

@@ -307,11 +307,11 @@ pub async fn require_auth(State(state): State<AppState>, req: Request, next: Nex
     }
 
     if !state.enable_basic_auth {
-        return unauthorized(challenge);
+        return unauthorized(challenge, AppError::Unauthorized);
     }
 
     let Some((login, password)) = req.headers().get(AUTHORIZATION).and_then(parse_basic) else {
-        return unauthorized(challenge);
+        return unauthorized(challenge, AppError::Unauthorized);
     };
 
     let span = tracing::debug_span!("authenticate");
@@ -320,7 +320,9 @@ pub async fn require_auth(State(state): State<AppState>, req: Request, next: Nex
         .await
     {
         Ok(()) => next.run(req).await,
-        Err(AppError::Unauthorized) => unauthorized(challenge),
+        Err(err @ (AppError::Unauthorized | AppError::InvalidCredentials)) => {
+            unauthorized(challenge, err)
+        }
         Err(err) => err.into_response(),
     }
 }
@@ -350,8 +352,8 @@ fn challenge(enable_basic_auth: bool, is_xhr: bool) -> Option<&'static str> {
     })
 }
 
-fn unauthorized(challenge: Option<&str>) -> Response {
-    let mut response = AppError::Unauthorized.into_response();
+fn unauthorized(challenge: Option<&str>, error: AppError) -> Response {
+    let mut response = error.into_response();
     if let Some(challenge) = challenge
         && let Ok(value) = HeaderValue::from_str(challenge)
     {
@@ -383,7 +385,7 @@ pub async fn authenticate_throttled(
             if state.failures.record(ip).is_some() {
                 Err(too_many_requests(state, ip))
             } else {
-                Err(AppError::Unauthorized)
+                Err(AppError::InvalidCredentials)
             }
         }
     }

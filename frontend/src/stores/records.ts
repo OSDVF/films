@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
-import { ApiError } from '@/api/client'
 import type { RecordInput, RecordPatchInput, RecordUpdateInput } from '@/api/records'
 import {
   createRecord,
@@ -13,6 +12,7 @@ import {
 } from '@/api/records'
 import type { Record as WatchRecord, RecordMinified } from '@/gen/record'
 import { monthOf } from '@/utils/datetime'
+import { errorMessage } from '@/utils/errors'
 
 /**
  * Application logic for film watch recordings: loads them from the REST API
@@ -51,7 +51,7 @@ export const useRecordsStore = defineStore('records', () => {
     try {
       return await getRecord(id)
     } catch (err) {
-      error.value = toMessage(err)
+      error.value = errorMessage(err)
       return null
     }
   }
@@ -138,14 +138,10 @@ export const useRecordsStore = defineStore('records', () => {
     try {
       await action()
     } catch (err) {
-      error.value = toMessage(err)
+      error.value = errorMessage(err)
     } finally {
       loading.value = false
     }
-  }
-
-  function toMessage(err: unknown): string {
-    return err instanceof ApiError || err instanceof Error ? err.message : 'unexpected error'
   }
 
   return {

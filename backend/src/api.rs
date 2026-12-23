@@ -83,13 +83,18 @@ async fn login(
     ConnectInfo(addr): ConnectInfo<SocketAddr>,
     Payload(request): Payload<LoginRequest>,
 ) -> Result<Response, AppError> {
-    if request.login.is_empty()
-        || request.login.len() > MAX_LOGIN_LEN
-        || request.password.len() > MAX_PASSWORD_LEN
-    {
-        return Err(AppError::BadRequest(
-            "login and password are required and must be within the allowed length".into(),
-        ));
+    if request.login.is_empty() {
+        return Err(AppError::BadRequest("login must not be empty".into()));
+    }
+    if request.login.len() > MAX_LOGIN_LEN {
+        return Err(AppError::BadRequest(format!(
+            "login must be at most {MAX_LOGIN_LEN} bytes"
+        )));
+    }
+    if request.password.len() > MAX_PASSWORD_LEN {
+        return Err(AppError::BadRequest(format!(
+            "password must be at most {MAX_PASSWORD_LEN} bytes"
+        )));
     }
 
     auth::authenticate_throttled(&state, addr.ip(), &request.login, &request.password).await?;
@@ -468,7 +473,7 @@ fn require_version(version: i64) -> Result<i64, AppError> {
 fn next_version(version: i64) -> Result<i64, AppError> {
     version
         .checked_add(1)
-        .ok_or_else(|| AppError::BadRequest("version overflow".into()))
+        .ok_or_else(|| AppError::BadRequest("version is too large to increment".into()))
 }
 
 /// Map a failed compare-and-swap: `409` when the row exists (someone else

@@ -102,7 +102,9 @@ where
         Path::<T>::from_request_parts(parts, state)
             .await
             .map(|Path(value)| Self(value))
-            .map_err(|err: PathRejection| AppError::BadRequest(err.body_text()))
+            .map_err(|err: PathRejection| {
+                AppError::BadRequest(format!("invalid path parameter: {}", err.body_text()))
+            })
     }
 }
 

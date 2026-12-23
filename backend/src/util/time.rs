@@ -3,8 +3,12 @@ use chrono::{DateTime, Datelike, Utc};
 use pbjson_types::Timestamp;
 
 pub fn timestamp_to_chrono(ts: &Timestamp) -> Result<DateTime<Utc>, AppError> {
-    let date = DateTime::from_timestamp(ts.seconds, ts.nanos as u32)
-        .ok_or_else(|| AppError::BadRequest("date is not a valid timestamp".into()))?;
+    let date = DateTime::from_timestamp(ts.seconds, ts.nanos as u32).ok_or_else(|| {
+        AppError::BadRequest(format!(
+            "date is not a valid timestamp (seconds={}, nanos={})",
+            ts.seconds, ts.nanos
+        ))
+    })?;
 
     // The proto3 JSON mapping (and therefore JSON responses) only covers
     // years 0001..=9999; storing anything else would make JSON serialization

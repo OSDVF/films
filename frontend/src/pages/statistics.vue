@@ -6,6 +6,7 @@ import ErrorAlert from '@/components/Common/ErrorAlert.vue'
 import MonthPicker from '@/components/Common/MonthPicker.vue'
 import { getStatistics } from '@/api/statistics'
 import type { MonthlyStatistics, StatisticsResponse } from '@/gen/statistics'
+import { errorMessage } from '@/utils/errors'
 import { MAX_RATING, ratingColor } from '@/utils/rating'
 import {
   currentMonth,
@@ -61,7 +62,7 @@ watch(
     try {
       stats.value = await getStatistics({ from, to })
     } catch (err) {
-      error.value = err instanceof Error ? err.message : 'unexpected error'
+      error.value = errorMessage(err)
     } finally {
       loading.value = false
     }

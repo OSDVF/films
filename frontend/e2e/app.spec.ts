@@ -428,7 +428,7 @@ test.describe('authentication', () => {
   test('shows the error when login fails', async ({ page }) => {
     await mockApi(page, {
       'POST /auth/login': (route) =>
-        fulfillProto(route, errorBytes('authentication required'), 401),
+        fulfillProto(route, errorBytes('invalid login or password'), 401),
     })
 
     await page.goto('/login')
@@ -436,7 +436,7 @@ test.describe('authentication', () => {
     await page.locator('input[name="password"]').fill('wrong')
     await page.getByRole('button', { name: 'Log in' }).click()
 
-    await expect(page.locator('.alert')).toContainText('authentication required')
+    await expect(page.locator('.alert')).toContainText('invalid login or password')
     await expect(page).toHaveURL(/\/login$/)
   })
 

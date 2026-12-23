@@ -40,7 +40,7 @@ export function onUnauthorized(handler: () => void): void {
   unauthorizedHandler = handler
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
+async function toApiError(response: Response, requestLabel: string): Promise<ApiError> {
   const bytes = new Uint8Array(await response.arrayBuffer())
   try {
     // Non-2xx bodies are `ErrorResponse` protobuf payloads.
@@ -51,7 +51,10 @@ async function toApiError(response: Response): Promise<ApiError> {
   } catch {
     // Fall through to the HTTP status text when the body is not decodable.
   }
-  return new ApiError(response.status, `${response.status} ${response.statusText}`)
+  const status = response.statusText
+    ? `${response.status} ${response.statusText}`
+    : `HTTP ${response.status}`
+  return new ApiError(response.status, `${requestLabel} failed: ${status}`)
 }
 
 /**
@@ -87,7 +90,7 @@ export async function request<T>(
 
   if (!response.ok) {
     if (response.status === 401) unauthorizedHandler?.()
-    throw await toApiError(response)
+    throw await toApiError(response, `${method} ${path}`)
   }
 
   const bytes = new Uint8Array(await response.arrayBuffer())

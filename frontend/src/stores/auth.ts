@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
-import { ApiError } from '@/api/client'
 import { login as loginRequest, logout as logoutRequest } from '@/api/auth'
+import { errorMessage } from '@/utils/errors'
 
 /**
  * Session state. The session itself lives in an HttpOnly cookie, so
@@ -24,8 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
       return true
     } catch (err) {
       authenticated.value = false
-      error.value =
-        err instanceof ApiError || err instanceof Error ? err.message : 'unexpected error'
+      error.value = errorMessage(err)
       return false
     } finally {
       loading.value = false

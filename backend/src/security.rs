@@ -36,7 +36,11 @@ pub async fn check_host(
         {
             next.run(req).await
         }
-        Some(_) => AppError::Forbidden("host not allowed".into()).into_response(),
+        Some(_) => AppError::Forbidden(format!(
+            "host is not allowed; expected one of: {}",
+            allowed_hosts.join(", ")
+        ))
+        .into_response(),
         None => AppError::BadRequest("missing or invalid Host header".into()).into_response(),
     }
 }

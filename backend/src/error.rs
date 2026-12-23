@@ -13,6 +13,7 @@ use crate::proto::ErrorResponse;
 pub enum AppError {
     BadRequest(String),
     Unauthorized,
+    InvalidCredentials,
     Forbidden(String),
     NotFound(String),
     Conflict(String),
@@ -27,6 +28,7 @@ impl std::fmt::Display for AppError {
         match self {
             AppError::BadRequest(msg) => write!(f, "{msg}"),
             AppError::Unauthorized => write!(f, "authentication required"),
+            AppError::InvalidCredentials => write!(f, "invalid login or password"),
             AppError::Forbidden(msg) => write!(f, "{msg}"),
             AppError::NotFound(msg) => write!(f, "{msg}"),
             AppError::Conflict(msg) => write!(f, "{msg}"),
@@ -55,7 +57,7 @@ impl AppError {
     pub fn status(&self) -> StatusCode {
         match self {
             AppError::BadRequest(_) => StatusCode::BAD_REQUEST,
-            AppError::Unauthorized => StatusCode::UNAUTHORIZED,
+            AppError::Unauthorized | AppError::InvalidCredentials => StatusCode::UNAUTHORIZED,
             AppError::Forbidden(_) => StatusCode::FORBIDDEN,
             AppError::NotFound(_) => StatusCode::NOT_FOUND,
             AppError::Conflict(_) => StatusCode::CONFLICT,
