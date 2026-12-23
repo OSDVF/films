@@ -4,14 +4,22 @@ import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueRouter from 'vue-router/vite'
 import vueDevTools from 'vite-plugin-vue-devtools'
-import csp from 'vite-plugin-csp-guard'
-import { data, definePolicy, self, unsafeInline } from 'csp-toolkit'
 import Icons from 'unplugin-icons/vite'
 import IconsResolver from 'unplugin-icons/resolver'
 import Components from 'unplugin-vue-components/vite'
 
+import { csp } from './build/csp.ts'
+
 /** `VITE_*` variables the app cannot work without. */
 const REQUIRED_ENV = ['VITE_API_URL'] as const
+
+/** CSP source expressions shared by the production and dev policies. */
+// The single-quote rule cannot express a string that is just a quote, and
+// Prettier keeps these double-quoted to avoid escapes.
+// eslint-disable-next-line quotes
+const SELF = "'self'"
+// eslint-disable-next-line quotes
+const UNSAFE_INLINE = "'unsafe-inline'"
 
 export default defineConfig(({ mode }) => {
   // The repository keeps a single .env at its root, shared with the backend
@@ -50,23 +58,24 @@ export default defineConfig(({ mode }) => {
         autoInstall: true,
       }),
       csp({
-        algorithm: 'sha256',
-        dev: {
-          outlierSupport: ['vue'],
+        // Same policy the app shipped with, now generated in-repo. The
+        // production policy is injected as a meta tag into the built HTML.
+        production: {
+          'default-src': [SELF, env.VITE_API_URL],
+          'img-src': [SELF, 'data:'],
+          'script-src-elem': [SELF],
+          'style-src-elem': [SELF, UNSAFE_INLINE],
+          'script-src': [SELF],
+          'style-src-attr': [SELF, UNSAFE_INLINE],
         },
-        policy: definePolicy({
-          scriptSrc: [self],
-          styleSrcElem: [self, unsafeInline],
-          styleSrcAttr: [self, unsafeInline],
-          defaultSrc: [self, env.VITE_API_URL],
-          imgSrc: [self, data],
-        }),
-        build: {
-          // SRI is currently disabled: vite-plugin-csp-guard 4.0.1 rewrites
-          // Vite 8's `__VITE_PRELOAD__<hash>` markers with a regex that only
-          // matches the prefix, leaving `<hash>` behind and producing invalid
-          // JS (`[]2306d…`). The CSP itself is still generated.
-          sri: false,
+        // Dev only: Vite and the devtools inject inline scripts/styles, and
+        // HMR needs a websocket. Never used for the built app.
+        development: {
+          'default-src': [SELF, env.VITE_API_URL],
+          'img-src': [SELF, 'data:'],
+          'script-src': [SELF, UNSAFE_INLINE],
+          'style-src': [SELF, UNSAFE_INLINE],
+          'connect-src': [SELF, env.VITE_API_URL, 'ws:'],
         },
       }),
     ],
