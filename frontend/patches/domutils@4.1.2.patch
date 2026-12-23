@@ -1,0 +1,24 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index c55fb099d336a6ce734af89296e6e9538ceafb7b..ae1ef7dcb4d18d1e8d58148b316fdd6c4af76865 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -5,4 +5,6 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++// domutils 4 removed this deprecated re-export; css-select 5 still uses it.
++export { isTag } from "domhandler";
+ //# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/dist/index.js b/dist/index.js
+index 6ad123e0a01223041414bdc70c94fc6e0815e1c2..638b59af8e9a4dc0ec9579ebfa3e8abf7a01258c 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5,4 +5,6 @@ export * from "./manipulation.js";
+ export * from "./querying.js";
+ export * from "./stringify.js";
+ export * from "./traversal.js";
++// domutils 4 removed this deprecated re-export; css-select 5 still uses it.
++export { isTag } from "domhandler";
+ //# sourceMappingURL=index.js.map
+\ No newline at end of file
